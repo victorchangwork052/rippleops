@@ -8,7 +8,8 @@
     │   │   ├─ supplier_due_diligence   ParallelAgent
     │   │   │   ├─ performance_auditor  LlmAgent  (ERP / quality KPIs)
     │   │   │   ├─ compliance_screener  LlmAgent  (sanctions / export control)
-    │   │   │   └─ risk_news_monitor    LlmAgent  (supplier news)
+    │   │   │   ├─ risk_news_monitor    LlmAgent  (supplier news, demo fixture)
+    │   │   │   └─ market_intelligence  LlmAgent  (Google Search: market, commodity, freight)
     │   │   └─ supplier_evaluator       LlmAgent  (weighted scorecards)
     │   └─ planning_team                SequentialAgent
     │       ├─ demand_planner           LlmAgent  (TimesFM forecast + material requirements)
@@ -39,6 +40,7 @@ from app.ai.grounding import collect_numbers, unverified_numbers
 from app.config import get_settings
 from app.models.workflow import AgentFinding, AgentNode, AgentStep, WorkflowRun
 from app.observability import Timer
+from app.services import market
 from app.services.response import EventContext
 
 log = logging.getLogger("rippleops.workflow")
@@ -66,6 +68,9 @@ AGENTS: dict[str, tuple[str, str, list[str], str | None]] = {
                             ["screen_suppliers"], "compliance_findings"),
     "risk_news_monitor": ("Risk News Monitor", "Scans supplier news for capacity, quality and financial risk.",
                           ["search_supplier_news"], "news_findings"),
+    "market_intelligence": ("Market Intelligence",
+                            "Searches the web for component, commodity and freight signals around the event.",
+                            ["google_search"], "market_findings"),
     "supplier_evaluator": ("Supplier Evaluator", "Scores the options and recommends a sourcing strategy.",
                            ["score_suppliers"], "sourcing_recommendation"),
     "planning_team": ("Planning Team", "Forecasts demand and re-plans production.", [], None),
@@ -85,6 +90,7 @@ THINKING_LEVELS: dict[str, str] = {
     "performance_auditor": "low",
     "compliance_screener": "low",
     "risk_news_monitor": "low",
+    "market_intelligence": "low",
     "demand_planner": "low",
     "impact_analyst": "low",
     "production_planner": "high",
@@ -101,6 +107,7 @@ TREE = ("change_response_workflow", "sequential", [
                 ("performance_auditor", "llm", []),
                 ("compliance_screener", "llm", []),
                 ("risk_news_monitor", "llm", []),
+                ("market_intelligence", "llm", []),
             ]),
             ("supplier_evaluator", "llm", []),
         ]),
@@ -135,10 +142,16 @@ INSTRUCTIONS = {
     "compliance_screener": "Call screen_suppliers. State clearly which supplier, if any, must be excluded and why.",
     "risk_news_monitor": "Call search_supplier_news. Summarise only high- and medium-severity risks and what they "
                          "mean for sourcing.",
+    "market_intelligence": "Use Google Search to research these real-world topics: {topics}. The suppliers in "
+                           "this event are fictional, so never search for supplier or part names. Write 3 to 5 "
+                           "sentences (this overrides the 60-word limit; at most 110 words), one finding per "
+                           "sentence, each stating a recent fact from a search result and what it means for "
+                           "sourcing this component. Only state figures that a search result gives.",
     "supplier_evaluator": "Call score_suppliers. Recommend the transition part, the long-term second source and "
                           "why, whether broker stock may be used only as a bridge, and which suppliers are blocked.\n"
                           "Team findings: performance: {performance_findings?} compliance: {compliance_findings?} "
-                          "news: {news_findings?}",
+                          "news: {news_findings?}\n"
+                          "Market signals (web sources): {market_findings?}",
     "demand_planner": "Call forecast_demand and calculate_material_requirements. Explain where the statistical "
                       "forecast differs most from the plan and in which week the component runs out.",
     "production_planner": "1) Call optimize_production_plan with bridge_buy_qty 0.\n"
@@ -155,7 +168,8 @@ INSTRUCTIONS = {
                             "overrides the 60-word limit) that connects the team's findings and ends with the "
                             "decision that needs human approval.\n"
                             "Impact: {impact_findings?}\nSourcing: {sourcing_recommendation?}\n"
-                            "Production: {production_findings?}",
+                            "Production: {production_findings?}\nMarket signals (web sources): "
+                            "{market_findings?}",
 }
 
 
@@ -208,10 +222,24 @@ def _event_line(ctx: EventContext) -> str:
             + (f"; recommended replacement {alt}" if alt else "") + ".")
 
 
-def _pool(ctx: EventContext, rec: Recorder) -> set[float]:
+# Agents that read the market findings may quote their (cited) web figures.
+READS_MARKET = {"supplier_evaluator", "response_coordinator"}
+
+
+def _pool(ctx: EventContext, rec: Recorder, agent: str | None = None) -> set[float]:
     plan_weeks = {float(len(p.weeks)) for p in ctx.store.event_plans(ctx.event_id)}
-    return (collect_numbers(ctx.numbers_pool()) | collect_numbers(rec.tool_outputs) | plan_weeks
+    pool = (collect_numbers(ctx.numbers_pool()) | collect_numbers(rec.tool_outputs) | plan_weeks
             | {float(ctx.settings.demand_horizon_months)})
+    if agent in READS_MARKET and rec.run.market:
+        pool |= collect_numbers([f.text for f in rec.run.market.findings])
+    return pool
+
+
+def _use_cached_market(ctx: EventContext, rec: Recorder, notice: str) -> str:
+    rec.run.market = market.cached_signals(ctx, notice)
+    text = market.finding_text(rec.run.market)
+    rec.finding("market_intelligence", text, "deterministic", [])
+    return text
 
 
 # -- ADK ------------------------------------------------------------------------
@@ -271,7 +299,9 @@ def build_agents(ctx: EventContext, tools: WorkflowTools, rec: Recorder):
         if not text:
             return None
         agent = callback_context.agent_name
-        bad = unverified_numbers(text, _pool(ctx, rec))
+        if agent == "market_intelligence":
+            return ground_market(llm_response, content, text)
+        bad = unverified_numbers(text, _pool(ctx, rec, agent))
         if not bad:
             rec.finding(agent, text, "adk_gemini", [])
             return None
@@ -280,12 +310,46 @@ def build_agents(ctx: EventContext, tools: WorkflowTools, rec: Recorder):
         rec.finding(agent, fallback, "deterministic", bad)
         return LlmResponse(content=replacement_content(content, fallback))
 
+    def ground_market(llm_response, content, text):
+        """Keep only the sentences Google Search grounding cites; otherwise use the cache."""
+        rec.emit("tool_call", agent="market_intelligence", tool="google_search",
+                 args={"queries": list(getattr(llm_response.grounding_metadata, "web_search_queries", None) or [])})
+        signals = market.live_signals(ctx, llm_response.grounding_metadata)
+        if signals is None:
+            cached = _use_cached_market(ctx, rec, "Google Search returned no cited findings, so cached findings "
+                                                  "are shown.")
+            rec.emit("tool_result", agent="market_intelligence", tool="google_search",
+                     summary="No cited findings; using cached findings")
+            return LlmResponse(content=replacement_content(content, cached))
+        rec.run.market = signals
+        kept = market.finding_text(signals)
+        sources = {s.url for f in signals.findings for s in f.sources}
+        rec.emit("tool_result", agent="market_intelligence", tool="google_search",
+                 summary=f"{len(signals.findings)} findings from {len(sources)} web sources")
+        rec.finding("market_intelligence", kept, "adk_gemini", [])
+        return None if kept == text else LlmResponse(content=replacement_content(content, kept))
+
+    def market_failed(callback_context, llm_request, error):
+        """Search failures must not stop the run: show the cached findings instead."""
+        if callback_context.agent_name != "market_intelligence":
+            return None
+        log.warning("market_search_failed", extra={"error_category": type(error).__name__,
+                                                   "detail": str(error)[:300]})
+        cached = _use_cached_market(ctx, rec, "Google Search was unavailable, so cached findings are shown.")
+        return LlmResponse(content=types.Content(role="model", parts=[types.Part(text=cached)]))
+
     def llm(name: str) -> LlmAgent:
+        from google.adk.tools import google_search
+
         label, desc, tool_names, output_key = AGENTS[name]
+        instruction = INSTRUCTIONS[name].replace("{topics}", "; ".join(market.market_topics(ctx)))
+        # Built-in Google Search cannot share an agent with function tools.
+        agent_tools = [google_search] if tool_names == ["google_search"] else [fns[t] for t in tool_names]
         return LlmAgent(
             name=name, model=settings.gemini_model, description=desc,
-            instruction=COMMON.replace("{role}", label).replace("{event}", event) + "\n" + INSTRUCTIONS[name],
-            tools=[fns[t] for t in tool_names], output_key=output_key, generate_content_config=config(name),
+            instruction=COMMON.replace("{role}", label).replace("{event}", event) + "\n" + instruction,
+            tools=agent_tools, output_key=output_key, generate_content_config=config(name),
+            on_model_error_callback=market_failed if name == "market_intelligence" else None,
             disallow_transfer_to_parent=True, disallow_transfer_to_peers=True,
             before_agent_callback=before_agent, after_agent_callback=after_agent,
             before_tool_callback=before_tool, after_tool_callback=after_tool, after_model_callback=ground)
@@ -341,6 +405,14 @@ async def _run_deterministic(ctx: EventContext, tools: WorkflowTools, rec: Recor
             if name == "production_planner":
                 plan_id, why = choose_plan(run_tool)
                 run_tool("propose_production_plan", plan_id=plan_id, rationale=why)
+            elif name == "market_intelligence":
+                notice = ("Google Search was unavailable, so cached findings are shown." if rec.run.mode == "adk_gemini"
+                          else "Gemini is not configured, so cached findings are shown.")
+                _use_cached_market(ctx, rec, notice)
+                await asyncio.sleep(DETERMINISTIC_PACING_S)
+                rec.finished.add(name)
+                rec.emit("agent_finished", agent=name, text=rec.text_of(name))
+                return
             else:
                 for tool in AGENTS[name][2]:
                     run_tool(tool)
@@ -397,6 +469,8 @@ async def execute(ctx: EventContext, run: WorkflowRun, queue: asyncio.Queue | No
             ctx.propose(plan_id, why)
         if ctx.event_id not in ctx.store.action_plans:
             ctx.action_plan()
+        if run.market is None:
+            run.market = market.cached_signals(ctx, "Market search did not run, so cached findings are shown.")
         proposed = ctx.proposed_plan()
         run.proposed_plan_id = proposed.plan_id if proposed else None
         run.analysis_id = ctx.analysis().analysis_id

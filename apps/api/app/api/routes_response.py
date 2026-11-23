@@ -16,7 +16,8 @@ from app.db.repository import Repository
 from app.models.actions import ActionUpdate
 from app.models.planning import DemandForecast, MaterialPlan, PlanDecision, ProductionPlan
 from app.models.sourcing import SourcingResult, SupplierAssessment
-from app.models.workflow import AgentNode, WorkflowRequest, WorkflowRun
+from app.models.workflow import AgentNode, MarketSignals, WorkflowRequest, WorkflowRun
+from app.services import market
 from app.services.planning import PlanningInputError
 from app.services.response import EventContext
 from app.services.store import DemoStore
@@ -38,13 +39,17 @@ def event_context(event_id: str, st: DemoStore, rp: Repository, cfg: Settings) -
 class SourcingView(BaseModel):
     sourcing: SourcingResult
     assessment: SupplierAssessment
+    market: MarketSignals
 
 
 @router.get("/sourcing/{event_id}", response_model=SourcingView)
 def get_sourcing(event_id: str, st: DemoStore = Depends(store), rp: Repository = Depends(repo),
                  cfg: Settings = Depends(settings)):
     ctx = event_context(event_id, st, rp, cfg)
-    return SourcingView(sourcing=ctx.sourcing(), assessment=ctx.cached_assessment())
+    run = st.workflow_runs.get(event_id)
+    signals = run.market if run and run.market else market.cached_signals(
+        ctx, "Run the agents to search the web; until then cached findings are shown.")
+    return SourcingView(sourcing=ctx.sourcing(), assessment=ctx.cached_assessment(), market=signals)
 
 
 # -- planning ---------------------------------------------------------------------

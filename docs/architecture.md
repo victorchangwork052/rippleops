@@ -13,6 +13,7 @@ Browser ── Next.js web (Cloud Run) ── /api/* proxy ──▶ FastAPI + A
                                                          │
                                                   Mock third-party connectors
                                                   catalog · sanctions · news
+                  Google Search grounding (market intelligence: component, commodity, freight)
 ```
 
 ## Backend (`apps/api/app`)
@@ -37,6 +38,7 @@ Browser ── Next.js web (Cloud Run) ── /api/* proxy ──▶ FastAPI + A
 | `integrations/providers.py` | Interfaces + mock implementations for the distributor catalog, sanctions screening and supplier news. |
 | `services/sourcing.py` | Merges approved vendors and catalog cross-references; weighted 0-100 scorecards with a compliance gate. |
 | `services/forecast.py` | BigQuery `AI.FORECAST` (TimesFM) per product, or a local seasonal-trend method. |
+| `services/market.py` | Search topics from the event, cited findings from Google Search grounding metadata, cached fallback. |
 | `services/planning.py` | Weekly material requirements; OR-Tools CP-SAT re-plan (lines × weeks × alternative part) vs. the current schedule. |
 | `services/response.py` | `EventContext`: computes and caches every artifact once, for both pages and agents. |
 | `agents/workflow.py` | ADK multi-agent tree (Sequential / Parallel / LlmAgent), per-agent thinking levels, streaming callbacks, grounding callback, deterministic fallback. |

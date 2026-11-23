@@ -12,8 +12,8 @@ cross-functional action plan.
 CHANGE → TRACE → CALCULATE → SOURCE → RE-PLAN → DECIDE → ACT
 ```
 
-A team of nine Google ADK agents runs the response: an impact analyst, a
-sourcing team (scout, three parallel due-diligence agents, evaluator), a
+A team of ten Google ADK agents runs the response: an impact analyst, a
+sourcing team (scout, four parallel due-diligence agents, evaluator), a
 planning team (demand planner, production planner) and a response
 coordinator. The production plan is only proposed; a person approves it.
 
@@ -41,7 +41,8 @@ change_response_workflow            SequentialAgent
 │   │   ├─ supplier_due_diligence   ParallelAgent
 │   │   │   ├─ performance_auditor  LlmAgent   get_supplier_performance
 │   │   │   ├─ compliance_screener  LlmAgent   screen_suppliers
-│   │   │   └─ risk_news_monitor    LlmAgent   search_supplier_news
+│   │   │   ├─ risk_news_monitor    LlmAgent   search_supplier_news (demo fixture)
+│   │   │   └─ market_intelligence  LlmAgent   Google Search (built-in grounding tool)
 │   │   └─ supplier_evaluator       LlmAgent   score_suppliers
 │   └─ planning_team                SequentialAgent
 │       ├─ demand_planner           LlmAgent   forecast_demand, calculate_material_requirements
@@ -66,6 +67,16 @@ External data (distributor cross-references, sanctions screening, supplier news)
 comes from mock connectors with fictional fixtures
 (`apps/api/app/integrations/`). Each is an interface that a production API
 (e.g. DigiKey / Mouser, OpenSanctions, a news API) can implement.
+
+Because the suppliers are fictional, their names are never searched. The
+`market_intelligence` agent uses Google Search grounding on real topics derived
+from the event instead: the component category, the commodity with the largest
+cost share in the affected BOMs (or the ones a scenario moves) and the
+component's shipping lane. Only sentences that the grounding metadata cites
+become findings, each with its sources; they feed the supplier evaluator and the
+response coordinator and appear as "Market signals" on the Sourcing page. Without
+Gemini, or if search fails, a cached set captured from a live run is shown and
+labelled "Cached" (`apps/api/app/integrations/fixtures/market_signals.json`).
 
 Every number in the UI comes from structured tool output. AI text is checked by
 a grounding guardrail (`apps/api/app/ai/grounding.py`): any figure that cannot be

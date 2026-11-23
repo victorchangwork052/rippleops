@@ -38,6 +38,28 @@ class AgentFinding(BaseModel):
     unverified_values: list[str]
 
 
+class MarketSource(BaseModel):
+    title: str
+    domain: str
+    url: str
+
+
+class MarketFinding(BaseModel):
+    text: str
+    sources: list[MarketSource]  # at least one: only cited sentences become findings
+
+
+class MarketSignals(BaseModel):
+    """Real-world context from Google Search grounding (LIVE) or the cached fixture (CACHED)."""
+    status: Literal["LIVE", "CACHED"]
+    topics: list[str]
+    findings: list[MarketFinding]
+    queries: list[str] = []
+    search_entry_point_html: str | None = None  # Google Search suggestion chip, shown as returned
+    captured_at: str | None = None
+    notice: str | None = None
+
+
 class WorkflowRun(BaseModel):
     run_id: str
     event_id: str
@@ -54,6 +76,7 @@ class WorkflowRun(BaseModel):
     proposed_plan_id: str | None = None
     notice: str | None = None
     error: str | None = None
+    market: MarketSignals | None = None
 
 
 class WorkflowRequest(BaseModel):

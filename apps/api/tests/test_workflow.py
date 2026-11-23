@@ -49,7 +49,7 @@ def test_adk_agents_build_without_calling_gemini():
 
     agents = list(walk(root))
     llm = [a for a in agents if isinstance(a, LlmAgent)]
-    assert len(llm) == 9 and sum(isinstance(a, ParallelAgent) for a in agents) == 2
+    assert len(llm) == 10 and sum(isinstance(a, ParallelAgent) for a in agents) == 2
     assert {a.name for a in agents} == set(AGENTS)
     planner = next(a for a in llm if a.name == "production_planner")
     assert {t.__name__ for t in planner.tools} == {"optimize_production_plan", "get_bridge_supply_options",
@@ -75,7 +75,7 @@ def test_workflow_streams_steps_and_proposes_a_plan():
     assert started == set(AGENTS)
     tools = [s["tool"] for s in steps if s["type"] == "tool_call"]
     assert tools.count("optimize_production_plan") == 2  # without and with the bridge buy
-    assert len(done["findings"]) == 9 and all(f["grounded"] for f in done["findings"])
+    assert len(done["findings"]) == 10 and all(f["grounded"] for f in done["findings"])
 
     plan_id = done["proposed_plan_id"]
     planning = client.get(f"/api/planning/{eid}").json()

@@ -1,0 +1,41 @@
+{
+  "_note": "Captured from one live market_intelligence run (Gemini 3.5 Flash + Google Search grounding) on 2026-11-24; redirect links resolved to the publisher URLs. Shown only as the 'Cached' fallback.",
+  "captured_at": "2026-11-24",
+  "queries": [
+    "32 bit industrial microcontroller supply lead times allocation 2026",
+    "copper price trend 2026",
+    "Taiwan to United States ocean freight rates 2026"
+  ],
+  "findings": [
+    {
+      "text": "Mainstream 32-bit industrial microcontroller lead times have surged to between 30 and 52 weeks, meaning we must place orders immediately to avoid production delays",
+      "sources": [
+        {
+          "title": "773grp.com",
+          "domain": "773grp.com",
+          "url": "https://www.773grp.com/blogs/news/stm32-shortage-2026-lead-times-by-family"
+        }
+      ]
+    },
+    {
+      "text": "For raw materials, London Metal Exchange copper prices fell to $12,235 per tonne on November 20, 2026, meaning component manufacturing cost pressures are temporarily easing",
+      "sources": [
+        {
+          "title": "mining.com",
+          "domain": "mining.com",
+          "url": "https://www.mining.com/copper-price-sinks-into-bear-market-erasing-2026-gains-in-worst-week-of-the-year/"
+        }
+      ]
+    },
+    {
+      "text": "Regarding logistics, trans-Pacific ocean freight spot rates to the United States West Coast softened to $8,203 per 40-foot container, meaning inbound transportation budgets will remain highly inflated",
+      "sources": [
+        {
+          "title": "freightwaves.com",
+          "domain": "freightwaves.com",
+          "url": "https://www.freightwaves.com/news/asia-us-east-coast-ocean-freight-rates-top-10000-up-300-from-a-year-ago"
+        }
+      ]
+    }
+  ]
+}

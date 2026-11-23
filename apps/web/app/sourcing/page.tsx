@@ -20,6 +20,7 @@ import { Fragment, Suspense, useEffect, useState } from "react";
 
 import { Badge, Card, CardHeader, EmptyState, ErrorState, LoadingState, PageHeader, buttonVariants } from "@/components/ui";
 import { AgentFindings } from "@/features/agents/agent-findings";
+import { MarketSignalsCard } from "@/features/sourcing/market-signals";
 import { api } from "@/lib/api";
 import { useCurrentEvent } from "@/lib/current-event";
 import { money, pct, qty } from "@/lib/format";
@@ -98,6 +99,7 @@ function SourcingPage() {
       ))}
 
       <AgentFindings run={run} agents={["sourcing_scout", "supplier_evaluator"]} title="Sourcing agents" />
+      <MarketSignalsCard market={view.market} />
 
       <Card>
         <CardHeader icon={Scale} title={`Sourcing options for ${sourcing.part_id}`}
@@ -255,7 +257,8 @@ function NewsCard({ evidence }: { evidence: SupplierEvidence[] }) {
     .sort((a, b) => ["HIGH", "MEDIUM", "LOW", "POSITIVE"].indexOf(a.severity) - ["HIGH", "MEDIUM", "LOW", "POSITIVE"].indexOf(b.severity));
   return (
     <Card>
-      <CardHeader icon={Newspaper} title="Supplier news" description="Capacity, quality, financial and disruption signals" />
+      <CardHeader icon={Newspaper} title="Supplier news" description="Capacity, quality, financial and disruption signals"
+        action={<Badge tone="neutral" title="The suppliers are fictional, so their news comes from a demo fixture">Demo fixture</Badge>} />
       <ul className="divide-y divide-border">
         {items.map((n) => (
           <li key={n.headline} className="px-5 py-3">

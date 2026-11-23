@@ -468,6 +468,29 @@ export interface SupplierAssessment {
 export interface SourcingView {
   sourcing: SourcingResult;
   assessment: SupplierAssessment;
+  market: MarketSignals;
+}
+
+export interface MarketSource {
+  title: string;
+  domain: string;
+  url: string;
+}
+
+export interface MarketFinding {
+  text: string;
+  sources: MarketSource[];
+}
+
+/** Real-world context from Google Search grounding (LIVE) or the cached fixture (CACHED). */
+export interface MarketSignals {
+  status: "LIVE" | "CACHED";
+  topics: string[];
+  findings: MarketFinding[];
+  queries: string[];
+  search_entry_point_html: string | null;
+  captured_at: string | null;
+  notice: string | null;
 }
 
 // -- planning ---------------------------------------------------------------
@@ -670,4 +693,5 @@ export interface WorkflowRun {
   proposed_plan_id: string | null;
   notice: string | null;
   error: string | null;
+  market?: MarketSignals | null;
 }
