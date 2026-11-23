@@ -6,7 +6,7 @@ Browser ── Next.js web (Cloud Run) ── /api/* proxy ──▶ FastAPI + A
                          ┌───────────────────────────────┼──────────────────────────┐
                          ▼                               ▼                          ▼
                   Gemini (Vertex AI)              Deterministic engines        BigQuery
-                  notice extraction               bom · costing · impact       17 tables
+                  notice extraction               bom · costing · impact       18 tables
                   ADK multi-agent workflow        scenario · risk · actions    bom_graph (GQL)
                   ADK assistant                   sourcing · scorecards        AI.FORECAST (TimesFM)
                   explanations / wording          OR-Tools CP-SAT planner
@@ -40,6 +40,7 @@ Browser ── Next.js web (Cloud Run) ── /api/* proxy ──▶ FastAPI + A
 | `services/forecast.py` | BigQuery `AI.FORECAST` (TimesFM) per product, or a local seasonal-trend method. |
 | `services/market.py` | Search topics from the event, cited findings from Google Search grounding metadata, cached fallback. |
 | `services/planning.py` | Weekly material requirements; OR-Tools CP-SAT re-plan (lines × weeks × alternative part) vs. the current schedule. |
+| `services/ltb.py` | Last-time-buy options: Σ demand until each product switches (approved alternative: now) or ends production (`product_lifecycle`) × usage − on-hand, rounded up to the supplier lot size; low / base / high from the forecast interval; write-off vs. lost-margin risk; deterministic pick = lowest combined risk. |
 | `services/response.py` | `EventContext`: computes and caches every artifact once, for both pages and agents. |
 | `models/grounding.py` | `NumberReference` / `SourceRef` attached to findings, explanations and assistant answers. |
 | `agents/workflow.py` | ADK multi-agent tree (Sequential / Parallel / LlmAgent), per-agent thinking levels, streaming callbacks, grounding callback with a guardrail log (`guardrail_events`, `figures_checked`, live `guardrail` steps, `DEMO_GUARDRAIL_TEST` switch), deterministic fallback. |

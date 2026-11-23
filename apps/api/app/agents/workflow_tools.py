@@ -207,6 +207,31 @@ class WorkflowTools:
         return {"plan_id": plan.plan_id, "status": plan.status, "awaiting": "Operations Manager approval",
                 "headline": f"{plan.plan_id} proposed for approval"}
 
+    def recommend_last_time_buy(self) -> dict:
+        """Three last-time-buy quantities for the affected component (Conservative / Base / Protective,
+        from the low / base / high demand forecast), each with purchase cost, write-off if demand comes in
+        low, lost margin if demand comes in high, and weeks of coverage."""
+        r = self.ctx.ltb()
+        return {
+            "part": r.part_id, "last_time_buy_date": r.last_time_buy_date, "days_remaining": r.days_remaining,
+            "on_hand": r.on_hand, "lot_size": r.lot_size, "unit_price": r.unit_price, "assumption": r.assumption,
+            "options": [o.model_dump(exclude={"label", "demand_case"}) for o in r.options],
+            "lowest_risk_option": min(r.options, key=lambda o: (o.write_off_cost + o.lost_margin, o.quantity)).key,
+            "headline": " / ".join(f"{o.label} {o.quantity:,}" for o in r.options) + f" units of {r.part_id}",
+        }
+
+    def choose_last_time_buy(self, option: str, rationale: str) -> dict:
+        """Record the recommended last-time-buy option; Procurement's action uses its quantity.
+
+        Args:
+            option: CONSERVATIVE, BASE or PROTECTIVE.
+            rationale: one or two sentences on why, weighing write-off against lost margin.
+        """
+        r = self.ctx.choose_ltb(option.strip().upper(), rationale.strip())  # type: ignore[arg-type]
+        pick = next(o for o in r.options if o.key == r.recommended)
+        return {"option": pick.key, "quantity": pick.quantity, "purchase_cost": pick.purchase_cost,
+                "headline": f"Recommends {pick.label}: {pick.quantity:,} units"}
+
     # -- response ---------------------------------------------------------------
 
     def generate_action_plan(self) -> dict:
@@ -224,7 +249,7 @@ class WorkflowTools:
             "analyze_change_impact", "find_sourcing_options", "get_supplier_performance", "screen_suppliers",
             "search_supplier_news", "score_suppliers", "forecast_demand", "calculate_material_requirements",
             "get_bridge_supply_options", "optimize_production_plan", "propose_production_plan",
-            "generate_action_plan")}
+            "recommend_last_time_buy", "choose_last_time_buy", "generate_action_plan")}
 
 
 # -- deterministic findings -------------------------------------------------------
@@ -248,6 +273,14 @@ def choose_plan(call: Callable[..., dict]) -> tuple[str, str]:
         return bridged["plan_id"], (f"A {bridged['bridge_buy_qty']:,}-unit bridge buy closes the remaining gap and "
                                     "earns more margin than it costs in broker premium.")
     return base["plan_id"], "The bridge buy does not pay back its broker premium, so the plan without it is preferred."
+
+
+def _ltb_sentence(ctx: EventContext) -> str:
+    r = ctx.store.ltb.get(ctx.event_id)
+    pick = next((o for o in r.options if o.key == r.recommended), None) if r else None
+    if not pick or not pick.quantity:
+        return ""
+    return f" Recommended last-time buy: {pick.quantity:,} units of {r.part_id} ({pick.label.lower()} option)."
 
 
 def deterministic_finding(agent: str, ctx: EventContext) -> str:
@@ -322,7 +355,8 @@ def deterministic_finding(agent: str, ctx: EventContext) -> str:
         bridge = (f" with a {plan.inputs.bridge_buy_qty:,}-unit bridge buy" if plan.inputs.bridge_buy_qty else "")
         return (f"Proposed {plan.plan_id}{bridge}: OR-Tools fills {_pct(o.affected_fill_rate)} of affected-product "
                 f"demand versus {_pct(b.affected_fill_rate)} in the current schedule, at {_usd(o.gross_margin)} "
-                f"gross margin versus {_usd(b.gross_margin)}. It awaits Operations Manager approval.")
+                f"gross margin versus {_usd(b.gross_margin)}. It awaits Operations Manager approval."
+                + _ltb_sentence(ctx))
     if agent == "response_coordinator":
         plan = st.action_plans.get(eid) or ctx.action_plan()
         high = [a.title for a in plan.actions if a.priority == "HIGH"]

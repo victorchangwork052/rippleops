@@ -8,6 +8,7 @@ import { Suspense, useEffect, useState } from "react";
 import { Badge, Button, Card, CardHeader, EmptyState, ErrorState, LoadingState, PageHeader, buttonVariants, inputClass } from "@/components/ui";
 import { AgentFindings } from "@/features/agents/agent-findings";
 import { ForecastChart, LineHeatmap, RunwayChart, weekLabel } from "@/features/planning/charts";
+import { LtbCard } from "@/features/planning/ltb-card";
 import { api, errorMessage } from "@/lib/api";
 import { useCurrentEvent } from "@/lib/current-event";
 import { moneyCompact, pct, qty } from "@/lib/format";
@@ -92,6 +93,8 @@ function PlanningPage() {
       </div>
 
       <HeatmapCard plan={plan} />
+
+      <LtbCard ltb={view.ltb} />
 
       <div className="grid gap-5 xl:grid-cols-2">
         <ForecastCard view={view} />

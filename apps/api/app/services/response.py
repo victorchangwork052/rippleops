@@ -15,10 +15,11 @@ from app.integrations.providers import Integrations, get_integrations
 from app.models.actions import ActionPlan
 from app.models.events import ChangeEventOut
 from app.models.impact import ImpactAnalysis
-from app.models.planning import DemandForecast, MaterialPlan, ProductionPlan
+from app.models.planning import DemandForecast, LastTimeBuy, LtbOptionKey, MaterialPlan, ProductionPlan
 from app.models.scenario import ScenarioRequest, ScenarioResult
 from app.models.sourcing import SourcingResult, SupplierAssessment, SupplierEvidence
 from app.services import forecast as forecast_service
+from app.services import ltb as ltb_service
 from app.services import planning, sourcing
 from app.services.actions import build_plan
 from app.services.scenario import run_scenario
@@ -136,6 +137,21 @@ class EventContext:
                 return match[-1]
         return None
 
+    def ltb(self) -> LastTimeBuy:
+        """Last-time-buy options; the deterministic recommendation until an agent chooses one."""
+        if self.event_id not in self.store.ltb:
+            self.store.ltb[self.event_id] = ltb_service.recommend(
+                self.repo, self.part_id, self.alternative(), self.forecast(), self.event.last_time_buy_date)
+        return self.store.ltb[self.event_id]
+
+    def choose_ltb(self, option: LtbOptionKey, rationale: str) -> LastTimeBuy:
+        current = self.ltb()
+        if option not in {o.key for o in current.options}:
+            raise planning.PlanningInputError(f"Unknown last-time-buy option '{option}'.")
+        chosen = current.model_copy(update={"recommended": option, "rationale": rationale, "method": "agent"})
+        self.store.ltb[self.event_id] = chosen
+        return chosen
+
     # -- response ---------------------------------------------------------
 
     def scenario(self) -> ScenarioResult:
@@ -151,7 +167,8 @@ class EventContext:
 
     def action_plan(self, rewrite: bool = True) -> ActionPlan:
         plan = build_plan(self.event, self.analysis(), self.scenario(),
-                          self.store.assessments.get(self.event_id), self.proposed_plan(), rewrite=rewrite)
+                          self.store.assessments.get(self.event_id), self.proposed_plan(), rewrite=rewrite,
+                          ltb=self.ltb() if self.alternative() else None)
         self.store.save_plan(plan)
         return plan
 
@@ -169,6 +186,8 @@ class EventContext:
                 items.append((tool, store_dict[self.event_id].model_dump(mode="json")))
         items += [("optimize_production_plan", p.model_dump(mode="json"))
                   for p in self.store.event_plans(self.event_id)]
+        if self.event_id in self.store.ltb:
+            items.append(("recommend_last_time_buy", self.store.ltb[self.event_id].model_dump(mode="json")))
         return items
 
     def numbers_pool(self) -> list[Any]:

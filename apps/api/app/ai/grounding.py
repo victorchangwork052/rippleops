@@ -110,6 +110,8 @@ TOOL_SOURCES: dict[str, tuple[str, SourceKind]] = {
     "optimize_production_plan": ("OR-Tools CP-SAT", "CALCULATED"),
     "get_production_plan": ("OR-Tools CP-SAT", "CALCULATED"),
     "propose_production_plan": ("OR-Tools CP-SAT", "CALCULATED"),
+    "recommend_last_time_buy": ("Last-time-buy calculator", "CALCULATED"),
+    "choose_last_time_buy": ("Last-time-buy calculator", "CALCULATED"),
     "run_scenario": ("What-if cost engine", "CALCULATED"),
     "generate_action_plan": ("Rule-based action plan", "CALCULATED"),
     "get_action_plan": ("Rule-based action plan", "CALCULATED"),

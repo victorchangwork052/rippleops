@@ -33,6 +33,7 @@ from app.db.schema import (
     MaterialExposure,
     MaterialPrice,
     ProductDemand,
+    ProductLifecycle,
     ProductPrice,
     ShippingLane,
     Snapshot,
@@ -55,6 +56,13 @@ HORIZON_MONTHS = 6
 MARGIN_TARGET = 0.20
 
 ANCHOR_PART = "MCU-X100"
+# End-of-production dates for the products without an approved MCU-X100 alternative (last-time-buy horizon).
+END_OF_PRODUCTION = {
+    "P300": date(2027, 6, 30),
+    "P410": date(2027, 3, 31),
+    "P420": date(2027, 4, 30),
+    "P500": date(2027, 9, 30),
+}
 REPLACEMENT_PART = "MCU-X200"
 COMPOUND = CostParams(
     substitutions={ANCHOR_PART: REPLACEMENT_PART},
@@ -615,4 +623,7 @@ def generate() -> Snapshot:
                     "Carriers on the Taiwan to United States ocean lane announced a general rate increase for Q4."),
     ]
     add_operations_data(snap)
+    # Products with no approved MCU-X100 alternative keep building on MCU-X100 until they end production.
+    # Fixed values (no RNG), so no other seeded number moves.
+    snap.product_lifecycle = [ProductLifecycle(pid, eop) for pid, eop in END_OF_PRODUCTION.items()]
     return snap

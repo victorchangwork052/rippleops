@@ -20,7 +20,7 @@ from app.models.actions import Action, ActionPlan, PlanRewrite
 from app.models.assistant import Grounding
 from app.models.events import ChangeEventOut
 from app.models.impact import ImpactAnalysis
-from app.models.planning import ProductionPlan
+from app.models.planning import LastTimeBuy, ProductionPlan
 from app.models.scenario import ScenarioResult
 from app.models.sourcing import SupplierAssessment
 
@@ -57,7 +57,8 @@ def _list(ids: list[str], limit: int = 5) -> str:
 
 
 def candidate_actions(event: ChangeEventOut, analysis: ImpactAnalysis, scenario: ScenarioResult,
-                      assessment: SupplierAssessment | None = None, plan: ProductionPlan | None = None) -> list[Action]:
+                      assessment: SupplierAssessment | None = None, plan: ProductionPlan | None = None,
+                      ltb: LastTimeBuy | None = None) -> list[Action]:
     s = analysis.summary
     part = analysis.component.part_id
     supplier = analysis.component.supplier_name or "the supplier"
@@ -76,15 +77,28 @@ def candidate_actions(event: ChangeEventOut, analysis: ImpactAnalysis, scenario:
     out: list[dict] = []
 
     # Procurement
-    out.append(dict(
-        department="Procurement", priority="HIGH" if cov < 90 else "MEDIUM", rule="ltb_allocation",
-        title=f"Secure a six-month last-time-buy allocation of {part}",
-        reason=(f"Current inventory covers only {cov} days. The next {s.horizon_months} months need "
-                f"{s.component_horizon_requirement:,.0f} units against {s.component_available_qty:,.0f} available, "
-                f"a shortfall of {shortfall:,.0f} units."),
-        facts=[f"Inventory coverage: {cov} days", f"Shortfall: {shortfall:,.0f} units",
-               f"Last time buy: {_d(event.last_time_buy_date)}"],
-        related=[]))
+    pick = next((o for o in ltb.options if o.key == ltb.recommended), None) if ltb else None
+    if pick and pick.quantity:
+        # The recommended last-time-buy quantity (R5) replaces the generic six-month allocation.
+        out.append(dict(
+            department="Procurement", priority="HIGH" if cov < 90 else "MEDIUM", rule="ltb_allocation",
+            title=f"Place a last-time buy of {pick.quantity:,} units of {part}",
+            reason=(f"Current inventory covers only {cov} days. The {pick.label.lower()} option buys "
+                    f"{pick.quantity:,} units ({_usd(pick.purchase_cost)}) in lots of {ltb.lot_size:,} to cover "
+                    f"products without an approved alternative until end of production. {ltb.rationale}"),
+            facts=[f"Inventory coverage: {cov} days", f"Last-time-buy quantity: {pick.quantity:,} units",
+                   f"Purchase cost: {_usd(pick.purchase_cost)}", f"Last time buy: {_d(event.last_time_buy_date)}"],
+            related=[]))
+    else:
+        out.append(dict(
+            department="Procurement", priority="HIGH" if cov < 90 else "MEDIUM", rule="ltb_allocation",
+            title=f"Secure a six-month last-time-buy allocation of {part}",
+            reason=(f"Current inventory covers only {cov} days. The next {s.horizon_months} months need "
+                    f"{s.component_horizon_requirement:,.0f} units against {s.component_available_qty:,.0f} "
+                    f"available, a shortfall of {shortfall:,.0f} units."),
+            facts=[f"Inventory coverage: {cov} days", f"Shortfall: {shortfall:,.0f} units",
+                   f"Last time buy: {_d(event.last_time_buy_date)}"],
+            related=[]))
     if event.last_time_buy_date:
         out.append(dict(
             department="Procurement", priority="MEDIUM", rule="confirm_deadline",
@@ -256,8 +270,8 @@ def deterministic_summary(analysis: ImpactAnalysis, scenario: ScenarioResult) ->
 
 def build_plan(event: ChangeEventOut, analysis: ImpactAnalysis, scenario: ScenarioResult,
                assessment: SupplierAssessment | None = None, plan: ProductionPlan | None = None,
-               rewrite: bool = True) -> ActionPlan:
-    actions = candidate_actions(event, analysis, scenario, assessment, plan)
+               rewrite: bool = True, ltb: LastTimeBuy | None = None) -> ActionPlan:
+    actions = candidate_actions(event, analysis, scenario, assessment, plan, ltb)
     summary = deterministic_summary(analysis, scenario)
     facts = {"analysis_summary": analysis.summary.model_dump(), "scenario": scenario.name,
              "scenario_summary": scenario.summary.model_dump(),

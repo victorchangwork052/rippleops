@@ -63,6 +63,8 @@ export const TOOL_LABEL: Record<string, string> = {
   get_bridge_supply_options: "Broker stock",
   optimize_production_plan: "OR-Tools optimizer",
   propose_production_plan: "Submit for approval",
+  recommend_last_time_buy: "Last-time-buy options",
+  choose_last_time_buy: "Last-time-buy recommendation",
   generate_action_plan: "Cross-functional action plan",
 };
 

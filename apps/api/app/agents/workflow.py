@@ -47,6 +47,7 @@ from app.config import get_settings
 from app.models.workflow import AgentFinding, AgentNode, AgentStep, GuardrailEvent, WorkflowRun
 from app.observability import Timer
 from app.services import market
+from app.services.ltb import deterministic_rationale as ltb_rationale
 from app.services.response import EventContext
 
 log = logging.getLogger("rippleops.workflow")
@@ -83,7 +84,8 @@ AGENTS: dict[str, tuple[str, str, list[str], str | None]] = {
     "demand_planner": ("Demand Planner", "Forecasts demand and finds when the component runs out.",
                        ["forecast_demand", "calculate_material_requirements"], "demand_findings"),
     "production_planner": ("Production Planner", "Re-plans lines and weeks with OR-Tools and proposes a plan.",
-                           ["optimize_production_plan", "get_bridge_supply_options", "propose_production_plan"],
+                           ["optimize_production_plan", "get_bridge_supply_options", "propose_production_plan",
+                            "recommend_last_time_buy", "choose_last_time_buy"],
                            "production_findings"),
     "response_coordinator": ("Response Coordinator", "Builds the action plan and the executive brief.",
                              ["generate_action_plan"], "executive_brief"),
@@ -168,7 +170,10 @@ INSTRUCTIONS = {
                           "gross_margin (gross_margin already deducts the broker premium). Prefer the plan that fills "
                           "more demand unless its gross margin is lower.\n"
                           "4) Call propose_production_plan with the chosen plan_id and a one-sentence rationale.\n"
-                          "5) Summarise the proposed plan against the current schedule and say it awaits approval.\n"
+                          "5) Call recommend_last_time_buy and pick one option with choose_last_time_buy, giving "
+                          "one or two sentences that weigh write-off cost against lost margin.\n"
+                          "6) Summarise the proposed plan against the current schedule, say it awaits approval, and "
+                          "name the last-time-buy quantity you recommend.\n"
                           "Demand context: {demand_findings?}",
     "response_coordinator": "Call generate_action_plan. Then write an executive brief of at most 90 words (this "
                             "overrides the 60-word limit) that connects the team's findings and ends with the "
@@ -463,6 +468,9 @@ async def _run_deterministic(ctx: EventContext, tools: WorkflowTools, rec: Recor
             if name == "production_planner":
                 plan_id, why = choose_plan(run_tool)
                 run_tool("propose_production_plan", plan_id=plan_id, rationale=why)
+                options = run_tool("recommend_last_time_buy")
+                pick = next(o for o in ctx.ltb().options if o.key == options["lowest_risk_option"])
+                run_tool("choose_last_time_buy", option=pick.key, rationale=ltb_rationale(pick))
             elif name == "market_intelligence":
                 notice = ("Google Search was unavailable, so cached findings are shown." if rec.run.mode == "adk_gemini"
                           else "Gemini is not configured, so cached findings are shown.")

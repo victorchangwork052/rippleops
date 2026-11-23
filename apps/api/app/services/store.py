@@ -15,7 +15,7 @@ from app.db.schema import ChangeEvent
 from app.models.actions import Action, ActionPlan, ActionUpdate
 from app.models.events import COMPONENT_EVENTS, ChangeEventOut, EventCreate
 from app.models.impact import ImpactAnalysis
-from app.models.planning import DemandForecast, MaterialPlan, ProductionPlan
+from app.models.planning import DemandForecast, LastTimeBuy, MaterialPlan, ProductionPlan
 from app.models.scenario import ScenarioResult
 from app.models.sourcing import SourcingResult, SupplierAssessment
 from app.models.workflow import WorkflowRun
@@ -58,6 +58,7 @@ class DemoStore:
             self.material_plans: dict[str, MaterialPlan] = {}
             self.production_plans: dict[str, ProductionPlan] = {}  # by plan id
             self.workflow_runs: dict[str, WorkflowRun] = {}  # by event id (latest)
+            self.ltb: dict[str, LastTimeBuy] = {}  # last-time-buy recommendation, by event id
             self._plan_seq = itertools.count(1)
             self._run_seq = itertools.count(1)
             if index is not None:

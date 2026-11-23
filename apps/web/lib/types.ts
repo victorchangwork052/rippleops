@@ -652,6 +652,51 @@ export interface PlanningView {
   materials: MaterialPlan;
   plans: ProductionPlan[];
   proposed_plan_id: string | null;
+  ltb: LastTimeBuy;
+}
+
+export type LtbOptionKey = "CONSERVATIVE" | "BASE" | "PROTECTIVE";
+
+export interface LtbOption {
+  key: LtbOptionKey;
+  label: string;
+  demand_case: "low" | "base" | "high";
+  requirement: number;
+  quantity: number;
+  purchase_cost: number;
+  excess_units: number;
+  write_off_cost: number;
+  shortfall_units: number;
+  lost_margin: number;
+  weeks_of_coverage: number;
+}
+
+export interface LtbProduct {
+  product_id: string;
+  usage: number;
+  needs_until: string | null;
+  reason: "APPROVED_ALTERNATIVE" | "END_OF_PRODUCTION";
+  requirement_low: number;
+  requirement_base: number;
+  requirement_high: number;
+}
+
+/** Last-time-buy recommendation: three quantities, one recommended. */
+export interface LastTimeBuy {
+  part_id: string;
+  as_of: string;
+  last_time_buy_date: string | null;
+  days_remaining: number | null;
+  on_hand: number;
+  lot_size: number;
+  unit_price: number;
+  interval: string;
+  assumption: string;
+  products: LtbProduct[];
+  options: LtbOption[];
+  recommended: LtbOptionKey;
+  rationale: string;
+  method: "agent" | "deterministic";
 }
 
 // -- multi-agent workflow ---------------------------------------------------

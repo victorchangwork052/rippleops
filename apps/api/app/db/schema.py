@@ -164,6 +164,12 @@ class ProductRouting:
 
 
 @dataclass(frozen=True)
+class ProductLifecycle:
+    product_id: str
+    end_of_production_date: date  # last build date of a product that has no approved alternative
+
+
+@dataclass(frozen=True)
 class WorkOrder:
     work_order_id: str
     product_id: str
@@ -199,6 +205,7 @@ TABLES: dict[str, type] = {
     "product_routings": ProductRouting,
     "work_orders": WorkOrder,
     "demand_history": DemandHistory,
+    "product_lifecycle": ProductLifecycle,
 }
 
 
@@ -223,6 +230,7 @@ class Snapshot:
     product_routings: list[ProductRouting] = field(default_factory=list)
     work_orders: list[WorkOrder] = field(default_factory=list)
     demand_history: list[DemandHistory] = field(default_factory=list)
+    product_lifecycle: list[ProductLifecycle] = field(default_factory=list)
 
     def table(self, name: str) -> list[Any]:
         return getattr(self, name)

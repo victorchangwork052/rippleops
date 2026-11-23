@@ -158,3 +158,49 @@ class ProductionPlan(BaseModel):
 class PlanDecision(BaseModel):
     decision: Literal["APPROVED", "REJECTED"]
     decided_by: str = "Operations Manager"
+
+
+# -- last-time buy --------------------------------------------------------------
+
+LtbOptionKey = Literal["CONSERVATIVE", "BASE", "PROTECTIVE"]
+
+
+class LtbProduct(BaseModel):
+    product_id: str
+    usage: float  # component units per product unit
+    needs_until: str | None  # date the product stops needing the component (None = switches now)
+    reason: Literal["APPROVED_ALTERNATIVE", "END_OF_PRODUCTION"]
+    requirement_low: float
+    requirement_base: float
+    requirement_high: float
+
+
+class LtbOption(BaseModel):
+    key: LtbOptionKey
+    label: str
+    demand_case: Literal["low", "base", "high"]
+    requirement: float  # component units needed in that demand case
+    quantity: int  # units to buy, rounded up to the supplier lot size
+    purchase_cost: float
+    excess_units: float  # left over if demand comes in low
+    write_off_cost: float
+    shortfall_units: float  # missing if demand comes in high
+    lost_margin: float
+    weeks_of_coverage: float  # on-hand + quantity at base demand
+
+
+class LastTimeBuy(BaseModel):
+    part_id: str
+    as_of: str
+    last_time_buy_date: str | None
+    days_remaining: int | None
+    on_hand: float
+    lot_size: int
+    unit_price: float
+    interval: str  # how the low / high demand cases were set
+    assumption: str
+    products: list[LtbProduct]
+    options: list[LtbOption]
+    recommended: LtbOptionKey
+    rationale: str
+    method: Literal["agent", "deterministic"]

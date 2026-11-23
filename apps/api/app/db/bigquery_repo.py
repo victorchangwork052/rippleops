@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from app.config import Settings
-from app.db.schema import TABLES, Snapshot
+from app.db.schema import TABLES, ProductLifecycle, Snapshot
 from app.models.bom import BomPath, BomTrace
 from app.services.bom import order_edge_chain, summarize_paths, trace_in_memory
 from app.services.index import DataIndex
@@ -44,6 +44,16 @@ def parse_edge_strings(product_id: str, component_id: str, raw: list[str]) -> Bo
         parent, child, qty = item.split("|")
         edges.append((parent, child, float(qty)))
     return order_edge_chain(product_id, component_id, edges)
+
+
+def _seeded_lifecycle() -> list:
+    from app.seed.generator import END_OF_PRODUCTION
+
+    return [ProductLifecycle(pid, eop) for pid, eop in END_OF_PRODUCTION.items()]
+
+
+# Tables added after the first BigQuery seed: fall back to the generator's fixed rows if missing.
+OPTIONAL_TABLES = {"product_lifecycle": _seeded_lifecycle}
 
 
 class BigQueryRepository:
@@ -96,7 +106,13 @@ class BigQueryRepository:
         with ThreadPoolExecutor(max_workers=8) as pool:
             jobs = {table: pool.submit(self._load_table, table, row_type) for table, row_type in TABLES.items()}
             for table, job in jobs.items():
-                setattr(snap, table, job.result())
+                try:
+                    setattr(snap, table, job.result())
+                except Exception:  # noqa: BLE001 - a dataset seeded before this table existed
+                    if table not in OPTIONAL_TABLES:
+                        raise
+                    log.warning("bigquery.table_missing", extra={"table": table})
+                    setattr(snap, table, OPTIONAL_TABLES[table]())
         log.info("bigquery.snapshot_loaded", extra={"duration_ms": int((time.perf_counter() - started) * 1000)})
         return snap
 

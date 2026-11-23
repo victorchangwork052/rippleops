@@ -53,7 +53,8 @@ def test_adk_agents_build_without_calling_gemini():
     assert {a.name for a in agents} == set(AGENTS)
     planner = next(a for a in llm if a.name == "production_planner")
     assert {t.__name__ for t in planner.tools} == {"optimize_production_plan", "get_bridge_supply_options",
-                                                   "propose_production_plan"}
+                                                   "propose_production_plan", "recommend_last_time_buy",
+                                                   "choose_last_time_buy"}
 
 
 def test_workflow_streams_steps_and_proposes_a_plan():

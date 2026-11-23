@@ -14,7 +14,7 @@ from app.api.deps import UserFacingError, repo, settings, store
 from app.config import Settings
 from app.db.repository import Repository
 from app.models.actions import ActionUpdate
-from app.models.planning import DemandForecast, MaterialPlan, PlanDecision, ProductionPlan
+from app.models.planning import DemandForecast, LastTimeBuy, MaterialPlan, PlanDecision, ProductionPlan
 from app.models.sourcing import SourcingResult, SupplierAssessment
 from app.models.workflow import AgentNode, MarketSignals, WorkflowRequest, WorkflowRun
 from app.services import market
@@ -60,6 +60,7 @@ class PlanningView(BaseModel):
     materials: MaterialPlan
     plans: list[ProductionPlan]
     proposed_plan_id: str | None
+    ltb: LastTimeBuy
 
 
 class OptimizeRequest(BaseModel):
@@ -72,7 +73,7 @@ def _planning_view(ctx: EventContext) -> PlanningView:
     proposed = ctx.proposed_plan()
     return PlanningView(forecast=ctx.forecast(), materials=ctx.materials(),
                         plans=sorted(ctx.store.event_plans(ctx.event_id), key=lambda p: p.plan_id),
-                        proposed_plan_id=proposed.plan_id if proposed else None)
+                        proposed_plan_id=proposed.plan_id if proposed else None, ltb=ctx.ltb())
 
 
 @router.get("/planning/{event_id}", response_model=PlanningView)
