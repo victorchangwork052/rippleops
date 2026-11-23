@@ -101,3 +101,78 @@ def test_sourcing_endpoint():
 def test_non_component_events_are_rejected():
     client.post("/api/demo/reset")
     assert client.get("/api/sourcing/EVT-1002").status_code == 422
+
+
+def _built_llm_agents():
+    from google.adk.agents import LlmAgent
+
+    from app.agents.workflow_tools import WorkflowTools
+    from app.api.deps import repo, settings, store
+    from app.models.workflow import WorkflowRun
+    from app.services.response import EventContext
+
+    eid = _new_event()
+    st = store()
+    ctx = EventContext(repo(), st, settings(), st.get_event(eid))
+    run = WorkflowRun(run_id="T", event_id=eid, mode="adk_gemini", model="m", status="RUNNING", started_at="",
+                      tree=agent_tree(), steps=[], findings=[])
+    rec = Recorder(run, None)
+    root = build_agents(ctx, WorkflowTools(ctx), rec)
+
+    def walk(a):
+        yield a
+        for s in a.sub_agents:
+            yield from walk(s)
+
+    return {a.name: a for a in walk(root) if isinstance(a, LlmAgent)}, rec
+
+
+def test_every_llm_agent_uses_its_thinking_level_and_no_temperature():
+    from app.agents.workflow import THINKING_LEVELS
+
+    llm, _ = _built_llm_agents()
+    assert set(THINKING_LEVELS) == set(llm)
+    assert {n for n, lvl in THINKING_LEVELS.items() if lvl == "high"} == {
+        "production_planner", "supplier_evaluator", "response_coordinator"}
+    for name, agent in llm.items():
+        cfg = agent.generate_content_config
+        assert cfg.temperature is None
+        assert cfg.thinking_config.thinking_budget is None  # never both
+        assert cfg.thinking_config.thinking_level.value == THINKING_LEVELS[name].upper()
+
+
+def test_agent_tree_reports_thinking_level_for_llm_agents_only():
+    tree = agent_tree()
+    assert tree.thinking_level is None
+    assert tree.children[0].thinking_level == "low"
+    assert tree.children[2].thinking_level == "high"
+    assert tree.model_dump()["children"][2]["thinking_level"] == "high"
+
+
+def test_guardrail_replacement_keeps_thought_parts_and_signature():
+    from google.adk.models import LlmResponse
+    from google.genai import types
+
+    llm, rec = _built_llm_agents()
+    agent = llm["impact_analyst"]
+    thought = types.Part(text="Reasoning about the tool output.", thought=True)
+    answer = types.Part(text="MCU-X100 exposes $987.65M of revenue.", thought_signature=b"sig-123")
+    response = LlmResponse(content=types.Content(role="model", parts=[thought, answer]))
+
+    class Ctx:
+        agent_name = "impact_analyst"
+
+    replaced = agent.after_model_callback(Ctx(), response)
+    assert replaced is not None
+    parts = replaced.content.parts
+    assert parts[0].thought and parts[0].text == thought.text
+    assert parts[-1].thought_signature == b"sig-123" and not parts[-1].thought
+    assert "987.65" not in parts[-1].text
+    finding = next(f for f in rec.run.findings if f.agent == "impact_analyst")
+    assert finding.method == "deterministic" and finding.unverified_values == ["$987.65M"]
+
+    # A tool-call turn (with its own signature) is passed through untouched.
+    call = types.Part(function_call=types.FunctionCall(name="analyze_change_impact", args={}),
+                      thought_signature=b"sig-call")
+    tool_turn = LlmResponse(content=types.Content(role="model", parts=[thought, call]))
+    assert agent.after_model_callback(Ctx(), tool_turn) is None

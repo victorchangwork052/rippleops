@@ -11,7 +11,8 @@ set -euo pipefail
 PROJECT="${PROJECT:?Set PROJECT to your Google Cloud project ID}"
 REGION="${REGION:-us-central1}"
 DATASET="${DATASET:-rippleops}"
-GEMINI_MODEL="${GEMINI_MODEL:-gemini-2.5-flash}"
+GEMINI_MODEL="${GEMINI_MODEL:-gemini-3.5-flash}"
+GEMINI_LOCATION="${GEMINI_LOCATION:-global}"
 SA_NAME="rippleops-api"
 SA="${SA_NAME}@${PROJECT}.iam.gserviceaccount.com"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -32,7 +33,7 @@ echo "==> Deploying API"
 # One instance keeps the in-process demo state (events, scenarios, actions) consistent.
 gcloud run deploy rippleops-api --quiet --project "$PROJECT" --region "$REGION" --source "$ROOT/apps/api" \
   --service-account "$SA" --allow-unauthenticated --min-instances 1 --max-instances 1 --memory 2Gi --timeout 600 \
-  --set-env-vars "APP_ENV=production,DATA_BACKEND=bigquery,GOOGLE_CLOUD_PROJECT=${PROJECT},GOOGLE_CLOUD_LOCATION=${REGION},BIGQUERY_DATASET=${DATASET},GEMINI_MODEL=${GEMINI_MODEL},GOOGLE_GENAI_USE_VERTEXAI=true"
+  --set-env-vars "APP_ENV=production,DATA_BACKEND=bigquery,GOOGLE_CLOUD_PROJECT=${PROJECT},GOOGLE_CLOUD_LOCATION=${REGION},BIGQUERY_DATASET=${DATASET},GEMINI_MODEL=${GEMINI_MODEL},GEMINI_LOCATION=${GEMINI_LOCATION},GOOGLE_GENAI_USE_VERTEXAI=true"
 API_URL="$(gcloud run services describe rippleops-api --project "$PROJECT" --region "$REGION" --format 'value(status.url)')"
 
 echo "==> Deploying web"

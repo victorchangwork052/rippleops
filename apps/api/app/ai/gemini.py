@@ -14,6 +14,17 @@ from app.observability import Timer
 log = logging.getLogger("rippleops.gemini")
 T = TypeVar("T", bound=BaseModel)
 TIMEOUT_MS = 30_000
+# Gemini 3.x: reasoning depth is set with thinking_level (never together with thinking_budget),
+# and temperature is left at the model default. Determinism is asked for in the instruction.
+THINKING_LEVEL = "low"
+STRICT_RULE = ("\nAnswer the same way every time for the same input: use only facts present in the input, "
+               "copy numbers exactly as written, and never guess a missing value.")
+
+
+def thinking(level: str = THINKING_LEVEL):
+    from google.genai import types
+
+    return types.ThinkingConfig(thinking_level=level)
 
 
 class GeminiUnavailable(RuntimeError):
@@ -32,7 +43,7 @@ def get_client():
     if settings.gemini_api_key:
         return genai.Client(api_key=settings.gemini_api_key, http_options=http)
     return genai.Client(vertexai=True, project=settings.google_cloud_project,
-                        location=settings.google_cloud_location, http_options=http)
+                        location=settings.gemini_location, http_options=http)
 
 
 def generate_structured(system: str, contents: list[Any], schema: type[T], *, purpose: str,
@@ -47,8 +58,8 @@ def generate_structured(system: str, contents: list[Any], schema: type[T], *, pu
                 model=settings.gemini_model,
                 contents=contents,
                 config=types.GenerateContentConfig(
-                    system_instruction=system, temperature=0.0, response_mime_type="application/json",
-                    response_schema=schema),
+                    system_instruction=system + STRICT_RULE, thinking_config=thinking(),
+                    response_mime_type="application/json", response_schema=schema),
             )
         except GeminiUnavailable:
             raise
@@ -74,7 +85,7 @@ def generate_text(system: str, contents: list[Any], *, purpose: str, prompt_vers
         try:
             response = get_client().models.generate_content(
                 model=settings.gemini_model, contents=contents,
-                config=types.GenerateContentConfig(system_instruction=system, temperature=0.2))
+                config=types.GenerateContentConfig(system_instruction=system, thinking_config=thinking()))
         except GeminiUnavailable:
             raise
         except Exception as exc:  # noqa: BLE001

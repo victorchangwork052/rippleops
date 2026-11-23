@@ -44,7 +44,9 @@ from app.services.response import EventContext
 log = logging.getLogger("rippleops.workflow")
 APP_NAME = "rippleops_change_response"
 PROMPT_VERSION = "change-response/v1"
-TIMEOUT_S = 150
+# A full gemini-3.5-flash run measured 188.5 s (production_planner on "high" took 116 s of it);
+# the margin keeps a slow run on Gemini instead of cutting the last agent over to the fallback.
+TIMEOUT_S = 240
 DETERMINISTIC_PACING_S = 0.25
 
 # name: (label, description, tools, output_key)
@@ -76,6 +78,20 @@ AGENTS: dict[str, tuple[str, str, list[str], str | None]] = {
                              ["generate_action_plan"], "executive_brief"),
 }
 
+# Gemini 3.x reasoning depth per LLM agent: "low" for tool-and-summarise steps, "high" where the
+# agent weighs trade-offs and makes a decision. Sent as thinking_level only (never thinking_budget).
+THINKING_LEVELS: dict[str, str] = {
+    "sourcing_scout": "low",
+    "performance_auditor": "low",
+    "compliance_screener": "low",
+    "risk_news_monitor": "low",
+    "demand_planner": "low",
+    "impact_analyst": "low",
+    "production_planner": "high",
+    "supplier_evaluator": "high",
+    "response_coordinator": "high",
+}
+
 TREE = ("change_response_workflow", "sequential", [
     ("impact_analyst", "llm", []),
     ("response_research", "parallel", [
@@ -103,6 +119,7 @@ Event: {event}
 Rules:
 - Get facts only by calling your tools. Never calculate, estimate or invent a number.
 - Quote numbers exactly as the tools return them. Fractions such as 0.958 are percentages (95.8%).
+- Be consistent: the same tool results must always lead to the same conclusion and the same figures.
 - Write money of a million dollars or more as $X.XXM (for example $4.20M), other money in whole dollars.
 - Write at most 60 words of plain business English: the conclusion first, then the key figures.
   No markdown, no lists, no headings, no restating of other agents' findings.
@@ -146,6 +163,7 @@ def agent_tree(name: str = TREE[0], kind: str = TREE[1], children: list | None =
     children = TREE[2] if children is None else children
     label, desc, tools, _ = AGENTS[name]
     return AgentNode(name=name, label=label, kind=kind, description=desc, tools=tools,
+                     thinking_level=THINKING_LEVELS.get(name) if kind == "llm" else None,
                      children=[agent_tree(n, k, c) for n, k, c in children])
 
 
@@ -199,6 +217,22 @@ def _pool(ctx: EventContext, rec: Recorder) -> set[float]:
 # -- ADK ------------------------------------------------------------------------
 
 
+def replacement_content(content, text: str):
+    """The grounded replacement for an agent's final text.
+
+    Gemini 3.x may return thought parts and attach a thought signature to the
+    text part. Thought parts are kept, and the first signature is carried over to
+    the new text part, so the conversation history ADK sends on the next turn
+    stays valid."""
+    from google.genai import types
+
+    thoughts = [p for p in content.parts if getattr(p, "thought", False)]
+    signature = next((p.thought_signature for p in content.parts
+                      if not getattr(p, "thought", False) and getattr(p, "thought_signature", None)), None)
+    return types.Content(role=content.role or "model",
+                         parts=[*thoughts, types.Part(text=text, thought_signature=signature)])
+
+
 def build_agents(ctx: EventContext, tools: WorkflowTools, rec: Recorder):
     from google.adk.agents import LlmAgent, ParallelAgent, SequentialAgent
     from google.adk.models import LlmResponse
@@ -206,7 +240,10 @@ def build_agents(ctx: EventContext, tools: WorkflowTools, rec: Recorder):
 
     settings = get_settings()
     fns = tools.all()
-    config = types.GenerateContentConfig(temperature=0.1, thinking_config=types.ThinkingConfig(thinking_budget=0))
+
+    def config(name: str):
+        return types.GenerateContentConfig(thinking_config=types.ThinkingConfig(thinking_level=THINKING_LEVELS[name]))
+
     event = _event_line(ctx)
 
     def before_agent(callback_context):
@@ -241,14 +278,14 @@ def build_agents(ctx: EventContext, tools: WorkflowTools, rec: Recorder):
         log.warning("ungrounded_agent_text", extra={"agent": agent, "values": bad})
         fallback = deterministic_finding(agent, ctx)
         rec.finding(agent, fallback, "deterministic", bad)
-        return LlmResponse(content=types.Content(role="model", parts=[types.Part(text=fallback)]))
+        return LlmResponse(content=replacement_content(content, fallback))
 
     def llm(name: str) -> LlmAgent:
         label, desc, tool_names, output_key = AGENTS[name]
         return LlmAgent(
             name=name, model=settings.gemini_model, description=desc,
             instruction=COMMON.replace("{role}", label).replace("{event}", event) + "\n" + INSTRUCTIONS[name],
-            tools=[fns[t] for t in tool_names], output_key=output_key, generate_content_config=config,
+            tools=[fns[t] for t in tool_names], output_key=output_key, generate_content_config=config(name),
             disallow_transfer_to_parent=True, disallow_transfer_to_peers=True,
             before_agent_callback=before_agent, after_agent_callback=after_agent,
             before_tool_callback=before_tool, after_tool_callback=after_tool, after_model_callback=ground)

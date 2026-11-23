@@ -14,6 +14,7 @@ class AgentNode(BaseModel):
     kind: Literal["sequential", "parallel", "llm"]
     description: str
     tools: list[str] = []
+    thinking_level: Literal["low", "high"] | None = None  # LLM agents only
     children: list[AgentNode] = []
 
 

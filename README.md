@@ -57,6 +57,10 @@ change_response_workflow            SequentialAgent
 * An `after_model_callback` checks every number an agent writes against the tool
   outputs and replaces ungrounded text with a deterministic finding.
 * Without Gemini, the same tools run in the same order with deterministic findings.
+* Every agent runs on Gemini 3.5 Flash (`GEMINI_MODEL`, default `gemini-3.5-flash`) with a per-agent
+  `thinking_level`: `high` for the supplier evaluator, production planner and response
+  coordinator, which weigh trade-offs; `low` for the rest. No `temperature` is set; consistency
+  rules are part of the instructions.
 
 External data (distributor cross-references, sanctions screening, supplier news)
 comes from mock connectors with fictional fixtures
@@ -91,7 +95,10 @@ to http://localhost:3000/demo/mcu-x100.
 Without Gemini credentials the app runs fully, and labels AI-generated text as
 "Calculated summary". To enable Gemini locally, copy `.env.example` to
 `apps/api/.env` and set either `GEMINI_API_KEY`, or `GOOGLE_CLOUD_PROJECT` with
-Application Default Credentials (`gcloud auth application-default login`).
+Application Default Credentials (`gcloud auth application-default login`). The model is
+`GEMINI_MODEL` (default `gemini-3.5-flash`, so a newer Flash model can be swapped in without code
+changes) and the Vertex AI endpoint is `GEMINI_LOCATION` (default `global`); `GOOGLE_CLOUD_LOCATION`
+stays the Cloud Run region.
 
 ## Demo story (seeded, deterministic)
 

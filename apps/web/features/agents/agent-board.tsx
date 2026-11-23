@@ -119,6 +119,11 @@ function AgentCard({ node, state, finding }: { node: AgentNode; state?: AgentSta
           <p className="truncate text-sm font-semibold text-text">{node.label}</p>
           <p className="truncate text-xs text-subtle">{node.description}</p>
         </div>
+        {node.thinking_level && (
+          <Badge tone="neutral" className="shrink-0" title="Gemini thinking level for this agent">
+            Thinking: {node.thinking_level}
+          </Badge>
+        )}
         {status === "running" && <LoaderCircle className="size-4 shrink-0 animate-spin text-primary" aria-label="Working" />}
         {status === "done" && <CircleCheck className="size-4 shrink-0 text-success" aria-label="Done" />}
       </div>

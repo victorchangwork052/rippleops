@@ -39,9 +39,23 @@ Browser ── Next.js web (Cloud Run) ── /api/* proxy ──▶ FastAPI + A
 | `services/forecast.py` | BigQuery `AI.FORECAST` (TimesFM) per product, or a local seasonal-trend method. |
 | `services/planning.py` | Weekly material requirements; OR-Tools CP-SAT re-plan (lines × weeks × alternative part) vs. the current schedule. |
 | `services/response.py` | `EventContext`: computes and caches every artifact once, for both pages and agents. |
-| `agents/workflow.py` | ADK multi-agent tree (Sequential / Parallel / LlmAgent), streaming callbacks, grounding callback, deterministic fallback. |
+| `agents/workflow.py` | ADK multi-agent tree (Sequential / Parallel / LlmAgent), per-agent thinking levels, streaming callbacks, grounding callback, deterministic fallback. |
 | `agents/workflow_tools.py` | The agents' tools and deterministic findings. |
 | `observability.py` | JSON logs with request ID, tool, duration, Gemini / BigQuery status, error category. |
+
+### Gemini configuration
+
+All calls use `GEMINI_MODEL` (default `gemini-3.5-flash`) on the `GEMINI_LOCATION` endpoint
+(default `global`). Cloud Run and BigQuery keep their own region (`GOOGLE_CLOUD_LOCATION`, the
+dataset location). Gemini 3.x settings:
+
+* Reasoning depth is set with `thinking_level` only, never `thinking_budget`. Workflow agents use the
+  `THINKING_LEVELS` table in `agents/workflow.py` (`high` for `supplier_evaluator`,
+  `production_planner` and `response_coordinator`, `low` for the others); notice extraction,
+  explanations and the assistant use `low`.
+* No `temperature` is sent. Where repeatable output matters, the system instruction says so.
+* When the grounding callback replaces an agent's text, it keeps the response's thought parts and
+  carries the thought signature over to the replacement text, so the next turn's history is valid.
 
 ### Cost model
 

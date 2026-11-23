@@ -14,7 +14,7 @@ import os
 
 from app.agents import fallback
 from app.ai import prompts
-from app.ai.gemini import GeminiUnavailable
+from app.ai.gemini import GeminiUnavailable, thinking
 from app.ai.grounding import collect_numbers, unverified_numbers
 from app.config import get_settings
 from app.models.assistant import AssistantAnswer, Grounding, ToolCall
@@ -45,7 +45,9 @@ def _configure_adk_env() -> None:
     else:
         os.environ["GOOGLE_GENAI_USE_VERTEXAI"] = "true"
         os.environ.setdefault("GOOGLE_CLOUD_PROJECT", s.google_cloud_project)
-        os.environ.setdefault("GOOGLE_CLOUD_LOCATION", s.google_cloud_location)
+        # ADK reads GOOGLE_CLOUD_LOCATION for Gemini only; Settings already captured the region for
+        # BigQuery, so pointing it at the Gemini location here does not move any other service.
+        os.environ["GOOGLE_CLOUD_LOCATION"] = s.gemini_location
 
 
 def event_context(session: ToolSession, product_id: str | None) -> dict:
@@ -75,7 +77,7 @@ async def _run_agent(session: ToolSession, question: str, session_id: str, conte
         description="Explains change impact using deterministic BOM, cost and scenario tools.",
         instruction=prompts.ASSISTANT + "\nCurrent context (JSON):\n" + json.dumps(context),
         tools=build_tools(session),
-        generate_content_config=types.GenerateContentConfig(temperature=0.1),
+        generate_content_config=types.GenerateContentConfig(thinking_config=thinking()),
     )
     runner = Runner(app_name=APP_NAME, agent=agent, session_service=_sessions(), auto_create_session=True)
     message = types.Content(role="user", parts=[types.Part(text=question)])

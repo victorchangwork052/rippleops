@@ -620,6 +620,8 @@ export interface AgentNode {
   kind: "sequential" | "parallel" | "llm";
   description: string;
   tools: string[];
+  /** Gemini thinking level; set for LLM agents only. */
+  thinking_level?: "low" | "high" | null;
   children: AgentNode[];
 }
 
