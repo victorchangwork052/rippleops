@@ -70,7 +70,13 @@ def test_agent_answer_with_invented_number_is_flagged(client_event, monkeypatch)
         "gemini_configured": True, "gemini_model": "test-model"})())
     r = c.post("/api/assistant/ask", json={"event_id": event_id, "question": "How bad is P300?"}).json()
     assert r["method"] == "adk_gemini"
-    assert r["grounding"] == {"verified": False, "unverified_values": ["$9.99M"]}
+    g = r["grounding"]
+    assert (g["verified"], g["unverified_values"]) == (False, ["$9.99M"])
+    margin, invented = g["references"]
+    assert margin["raw"] == "21.8%" and margin["status"] == "VERIFIED"
+    assert margin["source"] == {"tool": "get_product_impact", "path": "gross_margin", "label": "Impact engine",
+                                "kind": "CALCULATED"}
+    assert invented == {"raw": "$9.99M", "value": 9990000.0, "status": "UNVERIFIED", "source": None}
 
 
 def test_agent_failure_falls_back(client_event, monkeypatch):

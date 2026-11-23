@@ -8,7 +8,7 @@ import logging
 from app.agents import fallback
 from app.ai import prompts
 from app.ai.gemini import GeminiUnavailable, generate_text
-from app.ai.grounding import collect_numbers, unverified_numbers
+from app.ai.grounding import collect_numbers, session_references, unverified_numbers
 from app.config import get_settings
 from app.models.assistant import Explanation, Grounding
 from app.tools.registry import ToolSession, build_tools
@@ -41,11 +41,13 @@ def explain(session: ToolSession, product_id: str | None) -> Explanation:
             unverified = unverified_numbers(text, pool)
             if not unverified:
                 return Explanation(text=text, method="gemini", model=get_settings().gemini_model,
-                                   grounding=Grounding(verified=True, unverified_values=[]))
+                                   grounding=Grounding(verified=True, unverified_values=[],
+                                                       references=session_references(text, session)))
             # Guardrail: never show an explanation with figures we cannot trace.
             log.warning("explanation_ungrounded", extra={"values": unverified})
         except GeminiUnavailable:
             pass
     return Explanation(text=deterministic, method="deterministic", model=None,
                        grounding=Grounding(verified=not unverified_numbers(deterministic, pool),
-                                           unverified_values=unverified_numbers(deterministic, pool)))
+                                           unverified_values=unverified_numbers(deterministic, pool),
+                                           references=session_references(deterministic, session)))

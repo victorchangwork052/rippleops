@@ -155,14 +155,22 @@ class EventContext:
         self.store.save_plan(plan)
         return plan
 
+    def named_artifacts(self) -> list[tuple[str, Any]]:
+        """Every artifact the agents may quote numbers from, with the tool that produced it."""
+        items: list[tuple[str, Any]] = [("change_notice", self.event.model_dump(mode="json"))]
+        if self.event_id in self.store.analyses:
+            items.append(("analyze_change_impact", self.store.analyses[self.event_id].model_dump(mode="json")))
+        for tool, store_dict in (("find_sourcing_options", self.store.sourcing),
+                                 ("score_suppliers", self.store.assessments),
+                                 ("forecast_demand", self.store.forecasts),
+                                 ("calculate_material_requirements", self.store.material_plans),
+                                 ("generate_action_plan", self.store.action_plans)):
+            if self.event_id in store_dict:
+                items.append((tool, store_dict[self.event_id].model_dump(mode="json")))
+        items += [("optimize_production_plan", p.model_dump(mode="json"))
+                  for p in self.store.event_plans(self.event_id)]
+        return items
+
     def numbers_pool(self) -> list[Any]:
         """Everything the agents may quote numbers from."""
-        items: list[Any] = [self.event.model_dump(mode="json")]
-        if self.event_id in self.store.analyses:
-            items.append(self.store.analyses[self.event_id].model_dump(mode="json"))
-        for store_dict in (self.store.sourcing, self.store.assessments, self.store.forecasts,
-                           self.store.material_plans, self.store.action_plans):
-            if self.event_id in store_dict:
-                items.append(store_dict[self.event_id].model_dump(mode="json"))
-        items += [p.model_dump(mode="json") for p in self.store.event_plans(self.event_id)]
-        return items
+        return [obj for _, obj in self.named_artifacts()]

@@ -3,6 +3,7 @@
 import { Bot, CircleCheck, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 
+import { GroundedText, SourceTags } from "@/components/grounded-text";
 import { Badge, Card, CardHeader } from "@/components/ui";
 import type { WorkflowRun } from "@/lib/types";
 
@@ -28,7 +29,8 @@ export function AgentFindings({ run, agents, title = "What the agents found" }: 
               {f.grounded ? <Badge tone="success"><CircleCheck aria-hidden /> Figures verified</Badge>
                 : <Badge tone="warning"><TriangleAlert aria-hidden /> Replaced unverified figures</Badge>}
             </div>
-            <p className="mt-1 max-w-4xl text-sm leading-relaxed text-text">{f.text}</p>
+            <GroundedText text={f.text} references={f.references} className="mt-1 max-w-4xl text-sm leading-relaxed text-text" />
+            <SourceTags references={f.references} className="mt-2" />
           </li>
         ))}
       </ul>

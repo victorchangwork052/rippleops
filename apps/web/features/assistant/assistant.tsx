@@ -4,6 +4,7 @@ import { ArrowRight, LoaderCircle, Send, Sparkles, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { GroundedText, SourceTags } from "@/components/grounded-text";
 import { Button, inputClass } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { useCurrentEvent } from "@/lib/current-event";
@@ -130,7 +131,8 @@ function AnswerCard({ answer, eventId }: { answer: AssistantAnswer; eventId: str
   const tools = [...new Set(answer.tool_calls.map((c) => TOOL_LABEL[c.name] ?? c.name))];
   return (
     <div className="space-y-2 rounded-xl border border-border px-3 py-2.5">
-      <p className="whitespace-pre-wrap text-sm leading-relaxed text-text">{answer.answer}</p>
+      <GroundedText text={answer.answer} references={answer.grounding.references} className="whitespace-pre-wrap text-sm leading-relaxed text-text" />
+      <SourceTags references={answer.grounding.references} />
       <div className="flex flex-wrap items-center gap-1.5">
         <SourceBadge ai={answer.method === "adk_gemini"} model={answer.model} />
         <GroundingBadge grounding={answer.grounding} />

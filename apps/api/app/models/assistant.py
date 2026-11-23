@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.models.grounding import NumberReference
+
 
 class AskRequest(BaseModel):
     event_id: str
@@ -20,6 +22,7 @@ class ToolCall(BaseModel):
 class Grounding(BaseModel):
     verified: bool
     unverified_values: list[str]
+    references: list[NumberReference] = []  # where each figure in the text came from
 
 
 class AssistantAnswer(BaseModel):

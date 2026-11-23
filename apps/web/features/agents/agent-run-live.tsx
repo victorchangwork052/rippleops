@@ -4,6 +4,7 @@ import { Bot, ClipboardCheck, Factory, Network, Scale, Timer } from "lucide-reac
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
+import { GroundedText, SourceTags } from "@/components/grounded-text";
 import { Badge, Card, ErrorState, LoadingState, buttonVariants } from "@/components/ui";
 import { AgentBoard, countAgents, reduceSteps } from "@/features/agents/agent-board";
 import { errorMessage, runWorkflow } from "@/lib/api";
@@ -84,7 +85,8 @@ export function AgentRunLive({ eventId, onFinished }: { eventId: string; onFinis
       {run?.status === "COMPLETED" && (
         <Card className="fade-in border-primary-border px-5 py-4">
           <p className="text-xs font-semibold uppercase tracking-wide text-primary">Executive brief</p>
-          {brief && <p className="mt-1.5 max-w-4xl text-[15px] leading-relaxed text-text">{brief.text}</p>}
+          {brief && <GroundedText text={brief.text} references={brief.references} className="mt-1.5 max-w-4xl text-[15px] leading-relaxed text-text" />}
+          {brief && <SourceTags references={brief.references} className="mt-2" />}
           <div className="mt-4 flex flex-wrap gap-2">
             <Link href={`/planning${q}`} className={buttonVariants()}><Factory aria-hidden /> Review Plan {run.proposed_plan_id}</Link>
             <Link href={`/sourcing${q}`} className={buttonVariants({ variant: "secondary" })}><Scale aria-hidden /> Sourcing Options</Link>

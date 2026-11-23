@@ -301,9 +301,27 @@ export interface ParsedNotice {
   validation: NoticeValidation;
 }
 
+export type SourceKind = "CALCULATED" | "NOTICE" | "WEB" | "FIXTURE";
+
+export interface SourceRef {
+  tool: string;
+  path: string;
+  label: string;
+  kind: SourceKind;
+}
+
+/** Where one figure in an AI text came from. */
+export interface NumberReference {
+  raw: string;
+  value: number;
+  status: "VERIFIED" | "UNVERIFIED";
+  source: SourceRef | null;
+}
+
 export interface Grounding {
   verified: boolean;
   unverified_values: string[];
+  references?: NumberReference[];
 }
 
 export interface AssistantAnswer {
@@ -675,6 +693,7 @@ export interface AgentFinding {
   method: "adk_gemini" | "deterministic";
   grounded: boolean;
   unverified_values: string[];
+  references?: NumberReference[];
 }
 
 export interface WorkflowRun {

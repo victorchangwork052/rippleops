@@ -33,7 +33,7 @@ Browser ── Next.js web (Cloud Run) ── /api/* proxy ──▶ FastAPI + A
 | `tools/registry.py` | Typed tools for the agent: `calculate_business_impact`, `trace_bom_impact`, `get_product_impact`, `run_scenario`, `get_action_plan`. |
 | `agents/orchestrator.py` | Single ADK `LlmAgent` + tools; grounding check; deterministic fallback. |
 | `ai/prompts.py` | All prompts, versioned. |
-| `ai/grounding.py` | Flags numbers in AI text that are not traceable to tool output. |
+| `ai/grounding.py` | Flags numbers in AI text that are not traceable to tool output, and maps each figure to its source (`tool`, JSON `path`, label, kind: CALCULATED / NOTICE / WEB / FIXTURE). The writing agent's latest tool output is searched first, then other agents' outputs, cached artifacts and cited web findings. |
 | `seed/operations.py` | Production lines, routings, 13 weeks of work orders, 24 months of shipment history, supplier KPIs (own RNG, so core numbers never move). |
 | `integrations/providers.py` | Interfaces + mock implementations for the distributor catalog, sanctions screening and supplier news. |
 | `services/sourcing.py` | Merges approved vendors and catalog cross-references; weighted 0-100 scorecards with a compliance gate. |
@@ -41,6 +41,7 @@ Browser ── Next.js web (Cloud Run) ── /api/* proxy ──▶ FastAPI + A
 | `services/market.py` | Search topics from the event, cited findings from Google Search grounding metadata, cached fallback. |
 | `services/planning.py` | Weekly material requirements; OR-Tools CP-SAT re-plan (lines × weeks × alternative part) vs. the current schedule. |
 | `services/response.py` | `EventContext`: computes and caches every artifact once, for both pages and agents. |
+| `models/grounding.py` | `NumberReference` / `SourceRef` attached to findings, explanations and assistant answers. |
 | `agents/workflow.py` | ADK multi-agent tree (Sequential / Parallel / LlmAgent), per-agent thinking levels, streaming callbacks, grounding callback, deterministic fallback. |
 | `agents/workflow_tools.py` | The agents' tools and deterministic findings. |
 | `observability.py` | JSON logs with request ID, tool, duration, Gemini / BigQuery status, error category. |

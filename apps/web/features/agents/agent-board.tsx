@@ -17,6 +17,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { GroundedText } from "@/components/grounded-text";
 import { Badge } from "@/components/ui";
 import type { AgentFinding, AgentNode, AgentStep } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -146,7 +147,8 @@ function AgentCard({ node, state, finding }: { node: AgentNode; state?: AgentSta
       )}
       {text && status === "done" && (
         <div className="mt-2.5 border-t border-border pt-2.5">
-          <p className="text-[13px] leading-relaxed text-text">{text}</p>
+          <GroundedText text={text} references={finding?.text === text ? finding.references : undefined}
+            className="text-[13px] leading-relaxed text-text" />
           {finding && (
             <div className="mt-1.5 flex flex-wrap gap-1.5">
               {finding.method === "adk_gemini" ? <Badge tone="primary">Gemini</Badge> : <Badge tone="neutral">Calculated summary</Badge>}

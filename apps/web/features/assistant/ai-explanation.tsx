@@ -2,6 +2,7 @@
 
 import { LoaderCircle, Sparkles } from "lucide-react";
 
+import { GroundedText, SourceTags } from "@/components/grounded-text";
 import { api } from "@/lib/api";
 import { useLoad } from "@/lib/use-load";
 
@@ -23,7 +24,8 @@ export function AiExplanation({ eventId, productId }: { eventId: string; product
         <p className="text-sm text-muted">An explanation is not available right now. The calculated results above are unaffected.</p>
       ) : (
         <>
-          <p className="text-sm leading-relaxed text-text">{res.data.text}</p>
+          <GroundedText text={res.data.text} references={res.data.grounding.references} className="text-sm leading-relaxed text-text" />
+          <SourceTags references={res.data.grounding.references} className="mt-2" />
           <div className="mt-2 flex flex-wrap gap-1.5">
             <SourceBadge ai={res.data.method === "gemini"} model={res.data.model} />
             <GroundingBadge grounding={res.data.grounding} />

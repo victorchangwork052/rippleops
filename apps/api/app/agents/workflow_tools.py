@@ -154,7 +154,7 @@ class WorkflowTools:
         rows = [{"product_id": p.product_id, "plan_6m": p.plan_total, "forecast_6m": p.forecast_total,
                  "forecast_vs_plan": p.delta_pct} for p in f.products]
         top = max(f.products, key=lambda p: p.delta_pct) if f.products else None
-        return {"method": f.model, "products": rows,
+        return {"method": f.model, "horizon_months": f.horizon_months, "products": rows,
                 "headline": f"{f.model}: "
                             + (f"{top.product_id} {top.delta_pct * 100:+.1f}% vs plan" if top else "no data")}
 

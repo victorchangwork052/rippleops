@@ -4,6 +4,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel
 
+from app.models.grounding import NumberReference
+
 StepType = Literal["run_started", "agent_started", "tool_call", "tool_result", "agent_finished", "run_finished",
                    "error"]
 
@@ -36,6 +38,7 @@ class AgentFinding(BaseModel):
     method: Literal["adk_gemini", "deterministic"]
     grounded: bool
     unverified_values: list[str]
+    references: list[NumberReference] = []  # where each figure in `text` came from
 
 
 class MarketSource(BaseModel):

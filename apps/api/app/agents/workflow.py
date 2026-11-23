@@ -36,7 +36,7 @@ from typing import Any
 
 from app.agents.orchestrator import _configure_adk_env
 from app.agents.workflow_tools import WorkflowTools, choose_plan, deterministic_finding
-from app.ai.grounding import collect_numbers, unverified_numbers
+from app.ai.grounding import collect_numbers, collect_sources, number_references, unverified_numbers
 from app.config import get_settings
 from app.models.workflow import AgentFinding, AgentNode, AgentStep, WorkflowRun
 from app.observability import Timer
@@ -197,6 +197,8 @@ class Recorder:
         self._t0 = time.perf_counter()
         self.finished: set[str] = set()
         self.tool_outputs: list[Any] = []  # every tool result, for the grounding check
+        self.tool_log: list[tuple[str, str, Any]] = []  # (agent, tool, result), in call order
+        self.ctx: EventContext | None = None  # set to attach number-level references to findings
 
     def emit(self, type_: str, **kw: Any) -> AgentStep:
         step = AgentStep(seq=len(self.run.steps) + 1, type=type_,
@@ -206,10 +208,15 @@ class Recorder:
             self.queue.put_nowait(step)
         return step
 
+    def record_tool(self, agent: str, tool: str, result: Any) -> None:
+        self.tool_outputs.append(result)
+        self.tool_log.append((agent, tool, result))
+
     def finding(self, agent: str, text: str, method: str, unverified: list[str]) -> None:
+        refs = references(self.ctx, self, agent, text) if self.ctx is not None else []
         self.run.findings = [f for f in self.run.findings if f.agent != agent] + [AgentFinding(
             agent=agent, label=AGENTS[agent][0], text=text, method=method, grounded=not unverified,
-            unverified_values=unverified)]
+            unverified_values=unverified, references=refs)]
 
     def text_of(self, agent: str) -> str | None:
         return next((f.text for f in self.run.findings if f.agent == agent), None)
@@ -233,6 +240,22 @@ def _pool(ctx: EventContext, rec: Recorder, agent: str | None = None) -> set[flo
     if agent in READS_MARKET and rec.run.market:
         pool |= collect_numbers([f.text for f in rec.run.market.findings])
     return pool
+
+
+def references(ctx: EventContext, rec: Recorder, agent: str, text: str):
+    """Where each figure in `agent`'s text came from: its own latest tool output first, then other
+    agents' outputs (latest first), the cached artifacts, and cited web findings."""
+    own = [collect_sources(out, tool) for a, tool, out in reversed(rec.tool_log) if a == agent]
+    others = [collect_sources(out, tool) for a, tool, out in reversed(rec.tool_log) if a != agent]
+    artifacts = [collect_sources(obj, tool) for tool, obj in ctx.named_artifacts()]
+    extra = [collect_sources({"plan_weeks": [len(p.weeks) for p in ctx.store.event_plans(ctx.event_id)],
+                              "demand_horizon_months": ctx.settings.demand_horizon_months}, "event_context")]
+    web: list = []
+    if rec.run.market and (agent == "market_intelligence" or agent in READS_MARKET):
+        web = [collect_sources({"findings": [{"text": f.text, "source": f.sources[0].domain}
+                                             for f in rec.run.market.findings]}, "google_search")]
+    groups = web + own if agent == "market_intelligence" else own + others + artifacts + extra + web
+    return number_references(text, groups)
 
 
 def _use_cached_market(ctx: EventContext, rec: Recorder, notice: str) -> str:
@@ -286,7 +309,7 @@ def build_agents(ctx: EventContext, tools: WorkflowTools, rec: Recorder):
         rec.emit("tool_call", agent=tool_context.agent_name, tool=tool.name, args=dict(args or {}))
 
     def after_tool(tool, args, tool_context, tool_response):
-        rec.tool_outputs.append(tool_response)
+        rec.record_tool(tool_context.agent_name, tool.name, tool_response)
         summary = tool_response.get("headline") if isinstance(tool_response, dict) else None
         rec.emit("tool_result", agent=tool_context.agent_name, tool=tool.name, summary=summary)
 
@@ -390,7 +413,7 @@ async def _run_deterministic(ctx: EventContext, tools: WorkflowTools, rec: Recor
         def run_tool(name: str, **args) -> dict:
             rec.emit("tool_call", agent=agent, tool=name, args=args)
             result = fns[name](**args)
-            rec.tool_outputs.append(result)
+            rec.record_tool(agent, name, result)
             rec.emit("tool_result", agent=agent, tool=name, summary=result.get("headline"))
             return result
         return run_tool
@@ -443,6 +466,7 @@ def new_run(ctx: EventContext) -> WorkflowRun:
 
 async def execute(ctx: EventContext, run: WorkflowRun, queue: asyncio.Queue | None = None) -> WorkflowRun:
     rec = Recorder(run, queue)
+    rec.ctx = ctx
     tools = WorkflowTools(ctx)
     started = time.perf_counter()
     rec.emit("run_started", summary=run.mode)

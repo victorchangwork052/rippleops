@@ -83,6 +83,13 @@ a grounding guardrail (`apps/api/app/ai/grounding.py`): any figure that cannot b
 traced to a calculated value is flagged, and ungrounded explanations or action
 wording fall back to deterministic text.
 
+Each figure in agent findings, explanations, assistant answers and the
+executive brief also carries its source: the tool, the JSON path inside its
+output, and whether it was calculated, taken from the notice text, cited from the
+web or taken from a demo fixture. In the UI the figure is underlined; hovering
+or focusing it shows that source (for example "58 days" →
+`analyze_change_impact` → `inventory_coverage_days`).
+
 ## Quick start (local, no Google Cloud required)
 
 Prerequisites: Python 3.11+, Node.js 24+.

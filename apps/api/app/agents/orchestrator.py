@@ -15,7 +15,7 @@ import os
 from app.agents import fallback
 from app.ai import prompts
 from app.ai.gemini import GeminiUnavailable, thinking
-from app.ai.grounding import collect_numbers, unverified_numbers
+from app.ai.grounding import collect_numbers, session_references, unverified_numbers
 from app.config import get_settings
 from app.models.assistant import AssistantAnswer, Grounding, ToolCall
 from app.observability import Timer
@@ -119,5 +119,6 @@ async def ask(session: ToolSession, question: str, session_id: str, product_id: 
         answer=text, method=method, model=model,
         tool_calls=[ToolCall(**c) for c in session.calls],
         scenario_id=session.scenario_ids[-1] if session.scenario_ids else None,
-        grounding=Grounding(verified=not unverified, unverified_values=unverified), notice=notice,
+        grounding=Grounding(verified=not unverified, unverified_values=unverified,
+                            references=session_references(text, session, context)), notice=notice,
     )
