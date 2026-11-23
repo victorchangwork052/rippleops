@@ -78,6 +78,11 @@ def _mentions(text: str) -> list[_Mention]:
     return out
 
 
+def count_figures(text: str) -> int:
+    """How many figures in `text` the guardrail traces."""
+    return len(_mentions(text))
+
+
 def unverified_numbers(text: str, pool: set[float]) -> list[str]:
     """Return the raw number strings in `text` that no source value supports."""
     cands = _candidates(pool)

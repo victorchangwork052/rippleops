@@ -7,7 +7,16 @@ from pydantic import BaseModel
 from app.models.grounding import NumberReference
 
 StepType = Literal["run_started", "agent_started", "tool_call", "tool_result", "agent_finished", "run_finished",
-                   "error"]
+                   "guardrail", "error"]
+
+
+class GuardrailEvent(BaseModel):
+    """The grounding guardrail replaced a text because it quoted figures no tool returned."""
+    agent: str
+    at_ms: int
+    original_text: str
+    unverified_values: list[str]
+    replacement_text: str
 
 
 class AgentNode(BaseModel):
@@ -28,6 +37,7 @@ class AgentStep(BaseModel):
     args: dict[str, Any] | None = None
     summary: str | None = None
     text: str | None = None
+    guardrail: GuardrailEvent | None = None  # set on "guardrail" steps
     at_ms: int
 
 
@@ -80,6 +90,8 @@ class WorkflowRun(BaseModel):
     notice: str | None = None
     error: str | None = None
     market: MarketSignals | None = None
+    guardrail_events: list[GuardrailEvent] = []
+    figures_checked: int = 0  # figures the guardrail traced in agent text during this run
 
 
 class WorkflowRequest(BaseModel):

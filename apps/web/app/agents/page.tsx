@@ -8,6 +8,7 @@ import { Suspense, useEffect, useState } from "react";
 import { Badge, Button, Card, CardHeader, EmptyState, ErrorState, LoadingState, PageHeader, buttonVariants } from "@/components/ui";
 import { AgentBoard, TOOL_LABEL } from "@/features/agents/agent-board";
 import { AgentRunLive, ModeBadge } from "@/features/agents/agent-run-live";
+import { GuardrailCounter, GuardrailLog } from "@/features/agents/guardrail-log";
 import { api } from "@/lib/api";
 import { useCurrentEvent } from "@/lib/current-event";
 import type { AgentStep, WorkflowRun } from "@/lib/types";
@@ -20,6 +21,7 @@ const STEP_LABEL: Record<AgentStep["type"], string> = {
   tool_result: "Tool result",
   agent_finished: "Agent finished",
   run_finished: "Run finished",
+  guardrail: "Guardrail",
   error: "Error",
 };
 
@@ -74,8 +76,11 @@ function RunView({ run }: { run: WorkflowRun }) {
         <Badge tone={run.status === "COMPLETED" ? "success" : run.status === "FAILED" ? "critical" : "warning"}>{run.status.toLowerCase()}</Badge>
         <span className="num text-sm text-muted">{run.run_id} · {agents} agents and groups · {tools} tool calls
           {run.duration_ms != null ? ` · ${(run.duration_ms / 1000).toFixed(1)} s` : ""}</span>
+        <GuardrailCounter checked={run.figures_checked} replaced={run.guardrail_events?.length ?? 0} />
         {run.notice && <span className="w-full text-xs text-subtle">{run.notice}</span>}
       </Card>
+      <GuardrailLog events={run.guardrail_events ?? []} checked={run.figures_checked}
+        labels={Object.fromEntries(run.findings.map((f) => [f.agent, f.label]))} />
       <AgentBoard tree={run.tree} steps={run.steps} findings={run.findings} />
       <Card>
         <CardHeader icon={ListTree} title="Step timeline" description="Every agent and tool step, in order" />

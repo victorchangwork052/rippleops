@@ -42,7 +42,7 @@ Browser ── Next.js web (Cloud Run) ── /api/* proxy ──▶ FastAPI + A
 | `services/planning.py` | Weekly material requirements; OR-Tools CP-SAT re-plan (lines × weeks × alternative part) vs. the current schedule. |
 | `services/response.py` | `EventContext`: computes and caches every artifact once, for both pages and agents. |
 | `models/grounding.py` | `NumberReference` / `SourceRef` attached to findings, explanations and assistant answers. |
-| `agents/workflow.py` | ADK multi-agent tree (Sequential / Parallel / LlmAgent), per-agent thinking levels, streaming callbacks, grounding callback, deterministic fallback. |
+| `agents/workflow.py` | ADK multi-agent tree (Sequential / Parallel / LlmAgent), per-agent thinking levels, streaming callbacks, grounding callback with a guardrail log (`guardrail_events`, `figures_checked`, live `guardrail` steps, `DEMO_GUARDRAIL_TEST` switch), deterministic fallback. |
 | `agents/workflow_tools.py` | The agents' tools and deterministic findings. |
 | `observability.py` | JSON logs with request ID, tool, duration, Gemini / BigQuery status, error category. |
 

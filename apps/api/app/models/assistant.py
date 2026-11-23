@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from app.models.grounding import NumberReference
+from app.models.workflow import GuardrailEvent
 
 
 class AskRequest(BaseModel):
@@ -33,6 +34,7 @@ class AssistantAnswer(BaseModel):
     scenario_id: str | None
     grounding: Grounding
     notice: str | None = None
+    guardrail_events: list[GuardrailEvent] = []
 
 
 class ExplainRequest(BaseModel):

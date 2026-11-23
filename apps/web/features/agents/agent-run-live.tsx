@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { GroundedText, SourceTags } from "@/components/grounded-text";
 import { Badge, Card, ErrorState, LoadingState, buttonVariants } from "@/components/ui";
 import { AgentBoard, countAgents, reduceSteps } from "@/features/agents/agent-board";
+import { GuardrailCounter, GuardrailLog } from "@/features/agents/guardrail-log";
 import { errorMessage, runWorkflow } from "@/lib/api";
 import type { AgentNode, AgentStep, WorkflowRun } from "@/lib/types";
 
@@ -62,6 +63,8 @@ export function AgentRunLive({ eventId, onFinished }: { eventId: string; onFinis
   const tools = steps.filter((s) => s.type === "tool_call").length;
   const q = `?event=${encodeURIComponent(eventId)}`;
   const brief = run?.findings.find((f) => f.agent === "response_coordinator");
+  const caught = run?.guardrail_events ?? steps.flatMap((s) => (s.type === "guardrail" && s.guardrail ? [s.guardrail] : []));
+  const labels = Object.fromEntries(flatten(tree).map((n) => [n.name, n.label]));
 
   return (
     <div className="space-y-5">
@@ -74,6 +77,7 @@ export function AgentRunLive({ eventId, onFinished }: { eventId: string; onFinis
           <span className="num flex items-center gap-1.5 text-sm text-muted"><Timer className="size-4" aria-hidden />
             {run?.duration_ms != null ? `${(run.duration_ms / 1000).toFixed(1)} s` : `${elapsed} s`}</span>
           <span className="num text-sm text-muted">{done} of {total} agents · {tools} tool calls</span>
+          <GuardrailCounter checked={run?.figures_checked} replaced={caught.length} />
         </div>
         <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-muted" role="progressbar" aria-valuemin={0}
           aria-valuemax={total} aria-valuenow={done} aria-label="Agents finished">
@@ -81,6 +85,10 @@ export function AgentRunLive({ eventId, onFinished }: { eventId: string; onFinis
         </div>
         {run?.notice && <p className="mt-2 text-xs text-subtle">{run.notice}</p>}
       </Card>
+
+      {(caught.length > 0 || run) && (
+        <GuardrailLog events={caught} checked={run?.figures_checked} labels={labels} pending={!run} />
+      )}
 
       {run?.status === "COMPLETED" && (
         <Card className="fade-in border-primary-border px-5 py-4">
@@ -104,4 +112,8 @@ export function AgentRunLive({ eventId, onFinished }: { eventId: string; onFinis
 function isLlm(node: AgentNode, name: string): boolean {
   if (node.name === name) return node.kind === "llm";
   return node.children.some((c) => isLlm(c, name));
+}
+
+function flatten(node: AgentNode): AgentNode[] {
+  return [node, ...node.children.flatMap(flatten)];
 }

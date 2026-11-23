@@ -332,6 +332,7 @@ export interface AssistantAnswer {
   scenario_id: string | null;
   grounding: Grounding;
   notice: string | null;
+  guardrail_events?: GuardrailEvent[];
 }
 
 export interface Explanation {
@@ -673,7 +674,17 @@ export type StepType =
   | "tool_result"
   | "agent_finished"
   | "run_finished"
+  | "guardrail"
   | "error";
+
+/** The grounding guardrail replaced a text because it quoted figures no tool returned. */
+export interface GuardrailEvent {
+  agent: string;
+  at_ms: number;
+  original_text: string;
+  unverified_values: string[];
+  replacement_text: string;
+}
 
 export interface AgentStep {
   seq: number;
@@ -683,6 +694,7 @@ export interface AgentStep {
   args: Record<string, unknown> | null;
   summary: string | null;
   text: string | null;
+  guardrail?: GuardrailEvent | null;
   at_ms: number;
 }
 
@@ -713,4 +725,6 @@ export interface WorkflowRun {
   notice: string | null;
   error: string | null;
   market?: MarketSignals | null;
+  guardrail_events?: GuardrailEvent[];
+  figures_checked?: number;
 }

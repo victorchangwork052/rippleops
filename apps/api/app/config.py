@@ -44,6 +44,8 @@ class Settings:
     demand_horizon_months: int
     default_margin_threshold: float
     max_upload_bytes: int
+    # Demo only: inject one wrong figure into the impact analyst's text so the guardrail catch shows on stage.
+    demo_guardrail_test: bool = False
 
     @property
     def gemini_configured(self) -> bool:
@@ -72,4 +74,5 @@ def get_settings() -> Settings:
         demand_horizon_months=int(_env("DEMAND_HORIZON_MONTHS", "6")),
         default_margin_threshold=float(_env("DEFAULT_MARGIN_THRESHOLD", "0.20")),
         max_upload_bytes=int(_env("MAX_UPLOAD_BYTES", str(2 * 1024 * 1024))),
+        demo_guardrail_test=_env("DEMO_GUARDRAIL_TEST", "false").lower() in ("1", "true", "yes"),
     )

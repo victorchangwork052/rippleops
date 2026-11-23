@@ -57,26 +57,38 @@ def test_explain_product_is_grounded(client_event):
     assert "P300" in r["text"] and r["grounding"]["verified"]
 
 
-def test_agent_answer_with_invented_number_is_flagged(client_event, monkeypatch):
-    c, event_id = client_event
-
+def _fake_gemini(monkeypatch, answer):
     async def fake_agent(session, question, session_id, context):
         session.calls.append({"name": "get_product_impact", "args": {"product_id": "P300"}})
         session.outputs.append({"gross_margin": 0.218})
-        return "P300 runs at 21.8% margin and will lose $9.99M."
+        return answer
 
     monkeypatch.setattr(orchestrator, "_run_agent", fake_agent)
     monkeypatch.setattr(orchestrator, "get_settings", lambda: type("S", (), {
         "gemini_configured": True, "gemini_model": "test-model"})())
+
+
+def test_agent_answer_with_invented_number_is_replaced_and_logged(client_event, monkeypatch):
+    c, event_id = client_event
+    invented = "P300 runs at 21.8% margin and will lose $9.99M."
+    _fake_gemini(monkeypatch, invented)
     r = c.post("/api/assistant/ask", json={"event_id": event_id, "question": "How bad is P300?"}).json()
-    assert r["method"] == "adk_gemini"
-    g = r["grounding"]
-    assert (g["verified"], g["unverified_values"]) == (False, ["$9.99M"])
-    margin, invented = g["references"]
+    assert r["method"] == "deterministic" and "replaced" in r["notice"]
+    assert "$9.99M" not in r["answer"] and r["grounding"]["verified"]
+    [event] = r["guardrail_events"]
+    assert event["agent"] == "assistant" and event["original_text"] == invented
+    assert event["unverified_values"] == ["$9.99M"] and event["replacement_text"] == r["answer"]
+
+
+def test_grounded_agent_answer_carries_references(client_event, monkeypatch):
+    c, event_id = client_event
+    _fake_gemini(monkeypatch, "P300 runs at 21.8% margin.")
+    r = c.post("/api/assistant/ask", json={"event_id": event_id, "question": "How bad is P300?"}).json()
+    assert r["method"] == "adk_gemini" and r["guardrail_events"] == []
+    [margin] = r["grounding"]["references"]
     assert margin["raw"] == "21.8%" and margin["status"] == "VERIFIED"
     assert margin["source"] == {"tool": "get_product_impact", "path": "gross_margin", "label": "Impact engine",
                                 "kind": "CALCULATED"}
-    assert invented == {"raw": "$9.99M", "value": 9990000.0, "status": "UNVERIFIED", "source": None}
 
 
 def test_agent_failure_falls_back(client_event, monkeypatch):

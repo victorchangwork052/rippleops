@@ -11,6 +11,7 @@ import asyncio
 import json
 import logging
 import os
+import time
 
 from app.agents import fallback
 from app.ai import prompts
@@ -18,6 +19,7 @@ from app.ai.gemini import GeminiUnavailable, thinking
 from app.ai.grounding import collect_numbers, session_references, unverified_numbers
 from app.config import get_settings
 from app.models.assistant import AssistantAnswer, Grounding, ToolCall
+from app.models.workflow import GuardrailEvent
 from app.observability import Timer
 from app.tools.registry import ToolSession, build_tools
 
@@ -93,7 +95,9 @@ async def _run_agent(session: ToolSession, question: str, session_id: str, conte
 async def ask(session: ToolSession, question: str, session_id: str, product_id: str | None) -> AssistantAnswer:
     settings = get_settings()
     context = event_context(session, product_id)
+    t0 = time.perf_counter()
     method, model, notice = "deterministic", None, None
+    events: list[GuardrailEvent] = []
     text = ""
     if settings.gemini_configured:
         try:
@@ -114,11 +118,21 @@ async def ask(session: ToolSession, question: str, session_id: str, product_id: 
     pool = collect_numbers(session.outputs) | collect_numbers(context)
     unverified = unverified_numbers(text, pool)
     if unverified and method == "adk_gemini":
+        # Guardrail: never show an answer with figures no tool returned; answer from the calculations instead.
         log.warning("ungrounded_answer", extra={"values": unverified})
+        replacement = fallback.answer(session, question, product_id)
+        events.append(GuardrailEvent(agent="assistant", at_ms=int((time.perf_counter() - t0) * 1000),
+                                     original_text=text, unverified_values=unverified,
+                                     replacement_text=replacement))
+        text, method, model = replacement, "deterministic", None
+        notice = "Gemini's answer quoted figures no tool returned, so it was replaced by the calculated answer."
+        pool = collect_numbers(session.outputs) | collect_numbers(context)
+        unverified = unverified_numbers(text, pool)
     return AssistantAnswer(
         answer=text, method=method, model=model,
         tool_calls=[ToolCall(**c) for c in session.calls],
         scenario_id=session.scenario_ids[-1] if session.scenario_ids else None,
         grounding=Grounding(verified=not unverified, unverified_values=unverified,
                             references=session_references(text, session, context)), notice=notice,
+        guardrail_events=events,
     )

@@ -36,9 +36,15 @@ from typing import Any
 
 from app.agents.orchestrator import _configure_adk_env
 from app.agents.workflow_tools import WorkflowTools, choose_plan, deterministic_finding
-from app.ai.grounding import collect_numbers, collect_sources, number_references, unverified_numbers
+from app.ai.grounding import (
+    collect_numbers,
+    collect_sources,
+    count_figures,
+    number_references,
+    unverified_numbers,
+)
 from app.config import get_settings
-from app.models.workflow import AgentFinding, AgentNode, AgentStep, WorkflowRun
+from app.models.workflow import AgentFinding, AgentNode, AgentStep, GuardrailEvent, WorkflowRun
 from app.observability import Timer
 from app.services import market
 from app.services.response import EventContext
@@ -258,6 +264,33 @@ def references(ctx: EventContext, rec: Recorder, agent: str, text: str):
     return number_references(text, groups)
 
 
+# DEMO_GUARDRAIL_TEST: the agent whose text gets one wrong figure before the check, and that figure.
+GUARDRAIL_TEST_AGENT = "impact_analyst"
+GUARDRAIL_TEST_SENTENCE = " Expediting the switch would cost an extra $9.87M."
+
+
+def guarded_text(ctx: EventContext, agent: str, text: str) -> str:
+    """The text the guardrail checks: unchanged, unless the demo switch injects a wrong figure."""
+    if ctx.settings.demo_guardrail_test and agent == GUARDRAIL_TEST_AGENT:
+        return text.rstrip() + GUARDRAIL_TEST_SENTENCE
+    return text
+
+
+def check_figures(ctx: EventContext, rec: Recorder, agent: str, text: str) -> list[str]:
+    """Count the figures in `text` and return the ones no tool output supports."""
+    rec.run.figures_checked += count_figures(text)
+    return unverified_numbers(text, _pool(ctx, rec, agent))
+
+
+def record_guardrail(rec: Recorder, agent: str, original: str, bad: list[str], replacement: str) -> None:
+    step = rec.emit("guardrail", agent=agent, summary=f"Replaced {len(bad)} unverified figure"
+                    + ("" if len(bad) == 1 else "s") + ": " + ", ".join(bad))
+    event = GuardrailEvent(agent=agent, at_ms=step.at_ms, original_text=original, unverified_values=bad,
+                           replacement_text=replacement)
+    step.guardrail = event
+    rec.run.guardrail_events.append(event)
+
+
 def _use_cached_market(ctx: EventContext, rec: Recorder, notice: str) -> str:
     rec.run.market = market.cached_signals(ctx, notice)
     text = market.finding_text(rec.run.market)
@@ -324,12 +357,14 @@ def build_agents(ctx: EventContext, tools: WorkflowTools, rec: Recorder):
         agent = callback_context.agent_name
         if agent == "market_intelligence":
             return ground_market(llm_response, content, text)
-        bad = unverified_numbers(text, _pool(ctx, rec, agent))
+        text = guarded_text(ctx, agent, text)
+        bad = check_figures(ctx, rec, agent, text)
         if not bad:
             rec.finding(agent, text, "adk_gemini", [])
             return None
         log.warning("ungrounded_agent_text", extra={"agent": agent, "values": bad})
         fallback = deterministic_finding(agent, ctx)
+        record_guardrail(rec, agent, text, bad, fallback)
         rec.finding(agent, fallback, "deterministic", bad)
         return LlmResponse(content=replacement_content(content, fallback))
 
@@ -439,7 +474,12 @@ async def _run_deterministic(ctx: EventContext, tools: WorkflowTools, rec: Recor
             else:
                 for tool in AGENTS[name][2]:
                     run_tool(tool)
-            rec.finding(name, deterministic_finding(name, ctx), "deterministic", [])
+            fallback = deterministic_finding(name, ctx)
+            text = guarded_text(ctx, name, fallback)
+            bad = check_figures(ctx, rec, name, text)
+            if bad:  # only with the demo switch: deterministic text is built from the tool outputs
+                record_guardrail(rec, name, text, bad, fallback)
+            rec.finding(name, fallback, "deterministic", bad)
             await asyncio.sleep(DETERMINISTIC_PACING_S)
         else:
             for child in children:

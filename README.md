@@ -90,6 +90,14 @@ web or taken from a demo fixture. In the UI the figure is underlined; hovering
 or focusing it shows that source (for example "58 days" →
 `analyze_change_impact` → `inventory_coverage_days`).
 
+Every replacement is logged: the Agents page shows a "Guardrail log" with the
+original text (unverified figures highlighted), the deterministic text shown
+instead, and a "N figures checked · M replaced" counter; catches also stream
+live as `guardrail` steps. The assistant logs its replacements the same way. For
+the stage demo, `DEMO_GUARDRAIL_TEST=true` (off by default) appends one wrong
+figure to the impact analyst's text before the check, so exactly one catch is
+shown, with or without Gemini.
+
 ## Quick start (local, no Google Cloud required)
 
 Prerequisites: Python 3.11+, Node.js 24+.
