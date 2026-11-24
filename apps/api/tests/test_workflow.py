@@ -53,8 +53,8 @@ def test_adk_agents_build_without_calling_gemini():
     assert {a.name for a in agents} == set(AGENTS)
     planner = next(a for a in llm if a.name == "production_planner")
     assert {t.__name__ for t in planner.tools} == {"optimize_production_plan", "get_bridge_supply_options",
-                                                   "propose_production_plan", "recommend_last_time_buy",
-                                                   "choose_last_time_buy"}
+                                                   "compare_production_strategies", "propose_production_plan",
+                                                   "recommend_last_time_buy", "choose_last_time_buy"}
 
 
 def test_workflow_streams_steps_and_proposes_a_plan():
@@ -76,13 +76,16 @@ def test_workflow_streams_steps_and_proposes_a_plan():
     assert started == set(AGENTS)
     tools = [s["tool"] for s in steps if s["type"] == "tool_call"]
     assert tools.count("optimize_production_plan") == 2  # without and with the bridge buy
+    assert tools.count("compare_production_strategies") == 1
     assert len(done["findings"]) == 10 and all(f["grounded"] for f in done["findings"])
 
     plan_id = done["proposed_plan_id"]
     planning = client.get(f"/api/planning/{eid}").json()
     assert planning["proposed_plan_id"] == plan_id
-    proposed = next(p for p in planning["plans"] if p["plan_id"] == plan_id)
-    assert proposed["status"] == "PROPOSED" and proposed["inputs"]["bridge_buy_qty"] == 500
+    assert [p["strategy"] for p in planning["strategies"]] == ["MARGIN", "SERVICE", "STABILITY"]
+    proposed = next(p for p in planning["strategies"] if p["plan_id"] == plan_id)
+    assert proposed["status"] == "PROPOSED" and proposed["recommended"] and proposed["recommendation_rationale"]
+    assert planning["strategies"][0]["inputs"]["bridge_buy_qty"] == 500  # the bridge buy chosen as before
 
     # Human-in-the-loop approval closes the matching action.
     decided = client.post(f"/api/planning/plans/{plan_id}/decision", json={"decision": "APPROVED"}).json()

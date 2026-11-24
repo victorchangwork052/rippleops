@@ -107,8 +107,14 @@ body {
   animation: rippleops-fade-in 240ms ease-out both;
 }
 
+/* Selection changes on the Planning page: a short fade/slide. */
+.swap-in {
+  animation: rippleops-fade-in 180ms ease-out both;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .fade-in {
+  .fade-in,
+  .swap-in {
     animation: none;
   }
 }

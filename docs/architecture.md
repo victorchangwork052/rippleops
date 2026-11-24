@@ -39,7 +39,7 @@ Browser ── Next.js web (Cloud Run) ── /api/* proxy ──▶ FastAPI + A
 | `services/sourcing.py` | Merges approved vendors and catalog cross-references; weighted 0-100 scorecards with a compliance gate. |
 | `services/forecast.py` | BigQuery `AI.FORECAST` (TimesFM) per product, or a local seasonal-trend method. |
 | `services/market.py` | Search topics from the event, cited findings from Google Search grounding metadata, cached fallback. |
-| `services/planning.py` | Weekly material requirements; OR-Tools CP-SAT re-plan (lines × weeks × alternative part) vs. the current schedule. |
+| `services/planning.py` | Weekly material requirements; OR-Tools CP-SAT re-plan (lines × weeks × alternative part) vs. the current schedule. Three strategies, solved in parallel: `MARGIN` (the original objective), `SERVICE` (lateness penalty ×4, plus the smallest extra broker lots that bring late unit-weeks under 0.1% of demand, because in this data delivery is limited by component supply, not by the objective weights), `STABILITY` (penalty of 50% of the selling price per unit built off its scheduled week or line). KPIs add `units_moved` and `work_orders_changed`. Deterministic pick: best affected fill rate, then margin, then fewest units moved. |
 | `services/ltb.py` | Last-time-buy options: Σ demand until each product switches (approved alternative: now) or ends production (`product_lifecycle`) × usage − on-hand, rounded up to the supplier lot size; low / base / high from the forecast interval; write-off vs. lost-margin risk; deterministic pick = lowest combined risk. |
 | `services/response.py` | `EventContext`: computes and caches every artifact once, for both pages and agents. |
 | `models/grounding.py` | `NumberReference` / `SourceRef` attached to findings, explanations and assistant answers. |
@@ -90,6 +90,7 @@ Next.js App Router with client pages that call the same-origin `/api/*` proxy
 | `/` | Overview: exposure KPIs, active events, recent analysis |
 | `/events`, `/events/new` | Event list; upload / demo notice / manual entry with Gemini extraction |
 | `/analysis?event=` | Analysis workspace: dependency map (React Flow), KPIs, alternatives, product table, "Why?" panel |
+| `/planning?event=` | Production Plan: three strategy cards (radio group) with a shared-scale bar per KPI, a margin vs. fill-rate trade-off chart, "Why this plan" with number-level sources; the selected strategy drives the changes list, line heatmap (changed cells outlined) and product table. Approving a strategy that was not recommended needs a one-line reason (`PlanDecision.reason`). |
 | `/scenarios?event=` | Scenario Simulator with current-vs-scenario comparison and margin chart |
 | `/actions?event=` | Recommended Response by department with status tracking |
 | `/data` | Read-only browser for the demo tables |

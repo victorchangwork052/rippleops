@@ -26,7 +26,7 @@ All data is fictional.
 |---|---|
 | Reads supplier notices into structured events | BOM traversal and effective quantities (BigQuery Graph) |
 | Agents decide which tools to call and in what order | Cost roll-up, gross margin, scenarios |
-| Production planner decides whether a bridge buy is worth testing, compares plans and proposes one | Production re-plan with Google OR-Tools CP-SAT |
+| Production planner decides whether a bridge buy is worth testing, compares three strategies and recommends one | Production re-plan with Google OR-Tools CP-SAT: Protect margin, Protect delivery, Minimal disruption |
 | Production planner picks the last-time-buy option and says why | Last-time-buy quantities from the forecast interval, lot size and end-of-production dates |
 | Explains forecasts, scorecards and plans | Demand forecast with BigQuery `AI.FORECAST` (TimesFM) |
 | Writes findings, the executive brief and action wording | Supplier scorecards, compliance gate, risk levels, actions |
@@ -48,8 +48,8 @@ change_response_workflow            SequentialAgent
 │   └─ planning_team                SequentialAgent
 │       ├─ demand_planner           LlmAgent   forecast_demand, calculate_material_requirements
 │       └─ production_planner       LlmAgent   optimize_production_plan, get_bridge_supply_options,
-│                                              propose_production_plan, recommend_last_time_buy,
-│                                              choose_last_time_buy
+│                                              compare_production_strategies, propose_production_plan,
+│                                              recommend_last_time_buy, choose_last_time_buy
 └─ response_coordinator             LlmAgent   generate_action_plan
 ```
 

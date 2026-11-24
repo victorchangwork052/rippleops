@@ -92,7 +92,16 @@ function cellTone(u: number): string {
 }
 
 /** Line utilization by week; over 100% means work that cannot be built that week. */
-export function LineHeatmap({ loads, lines, weeks }: { loads: LineWeekLoad[]; lines: Record<string, string>; weeks: string[] }) {
+/** Cells whose planned hours differ from `compare` by more than half an hour. */
+export function changedCells(loads: LineWeekLoad[], compare: LineWeekLoad[]): Set<string> {
+  const before = new Map(compare.map((l) => [`${l.line_id}|${l.week}`, l.planned_hours]));
+  return new Set(loads.filter((l) => Math.abs(l.planned_hours - (before.get(`${l.line_id}|${l.week}`) ?? 0)) > 0.5)
+    .map((l) => `${l.line_id}|${l.week}`));
+}
+
+export function LineHeatmap({ loads, lines, weeks, changed }: {
+  loads: LineWeekLoad[]; lines: Record<string, string>; weeks: string[]; changed?: Set<string>;
+}) {
   const by = new Map(loads.map((l) => [`${l.line_id}|${l.week}`, l]));
   return (
     <div className="overflow-x-auto">
@@ -110,9 +119,11 @@ export function LineHeatmap({ loads, lines, weeks }: { loads: LineWeekLoad[]; li
               {weeks.map((w) => {
                 const l = by.get(`${line}|${w}`);
                 const u = l?.utilization ?? 0;
+                const moved = changed?.has(`${line}|${w}`);
                 return (
-                  <td key={w} className={cn("num rounded-md px-1 py-1.5 text-center font-medium", cellTone(u))}
-                    title={l ? `${lines[line]}, week of ${weekLabel(w)}: ${qty(l.planned_hours)} of ${qty(l.capacity_hours)} hours` : undefined}>
+                  <td key={w} className={cn("num rounded-md px-1 py-1.5 text-center font-medium", cellTone(u),
+                    moved && "outline-2 -outline-offset-2 outline-text")}
+                    title={l ? `${lines[line]}, week of ${weekLabel(w)}: ${qty(l.planned_hours)} of ${qty(l.capacity_hours)} hours${moved ? " (changed)" : ""}` : undefined}>
                     {Math.round(u * 100)}%
                   </td>
                 );

@@ -105,8 +105,8 @@ export const api = {
   optimize: (eventId: string, bridgeBuyQty: number) =>
     post<ProductionPlan>(`/planning/${encodeURIComponent(eventId)}/optimize`, { bridge_buy_qty: bridgeBuyQty }),
   proposePlan: (planId: string) => post<ProductionPlan>(`/planning/plans/${encodeURIComponent(planId)}/propose`),
-  decidePlan: (planId: string, decision: "APPROVED" | "REJECTED") =>
-    post<ProductionPlan>(`/planning/plans/${encodeURIComponent(planId)}/decision`, { decision }),
+  decidePlan: (planId: string, decision: "APPROVED" | "REJECTED", reason?: string) =>
+    post<ProductionPlan>(`/planning/plans/${encodeURIComponent(planId)}/decision`, { decision, reason }),
   workflow: (eventId: string) => request<WorkflowRun | null>(`/workflow/${encodeURIComponent(eventId)}`),
   workflowTree: () => request<AgentNode>("/workflow/tree"),
   table: (name: string, q = "", offset = 0, limit = 50) =>

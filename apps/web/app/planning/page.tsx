@@ -1,27 +1,21 @@
 "use client";
 
-import { CalendarRange, CircleCheck, Cpu, Factory, Play, ThumbsDown, ThumbsUp, TrendingUp, UserCheck } from "lucide-react";
+import { CalendarRange, CircleCheck, Cpu, Factory, ThumbsDown, ThumbsUp, TrendingUp, UserCheck } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 
 import { Badge, Button, Card, CardHeader, EmptyState, ErrorState, LoadingState, PageHeader, buttonVariants, inputClass } from "@/components/ui";
 import { AgentFindings } from "@/features/agents/agent-findings";
-import { ForecastChart, LineHeatmap, RunwayChart, weekLabel } from "@/features/planning/charts";
+import { ForecastChart, LineHeatmap, RunwayChart, changedCells, weekLabel } from "@/features/planning/charts";
 import { LtbCard } from "@/features/planning/ltb-card";
+import { STRATEGY_META, StrategyCards, StrategySkeleton, TradeoffChart, WhyThisPlan, sortStrategies } from "@/features/planning/strategy-compare";
 import { api, errorMessage } from "@/lib/api";
 import { useCurrentEvent } from "@/lib/current-event";
-import { moneyCompact, pct, qty } from "@/lib/format";
-import type { PlanKpis, PlanningView, PlanStatus, ProductionPlan, WorkflowRun } from "@/lib/types";
+import { pct, qty } from "@/lib/format";
+import type { PlanningView, ProductionPlan, WorkflowRun } from "@/lib/types";
 import { useLoad } from "@/lib/use-load";
 import { cn } from "@/lib/utils";
-
-const STATUS_BADGE: Record<PlanStatus, { label: string; tone: "neutral" | "warning" | "success" | "critical" }> = {
-  DRAFT: { label: "Draft", tone: "neutral" },
-  PROPOSED: { label: "Awaiting approval", tone: "warning" },
-  APPROVED: { label: "Approved", tone: "success" },
-  REJECTED: { label: "Rejected", tone: "critical" },
-};
 
 async function load(eventId: string): Promise<{ view: PlanningView; run: WorkflowRun | null }> {
   const [view, run] = await Promise.all([api.planning(eventId), api.workflow(eventId)]);
@@ -41,7 +35,7 @@ function PlanningPage() {
 
   const header = (
     <PageHeader title="Production Plan"
-      description="Demand forecast, component runway and a 13-week re-plan from the Google OR-Tools optimizer. Agents propose; a person approves." />
+      description="Three re-plans of the next 13 weeks from the Google OR-Tools optimizer. The Production Planner recommends one; a person approves." />
   );
   if (!eventId) {
     return (
@@ -51,30 +45,39 @@ function PlanningPage() {
       </div>
     );
   }
-  if (data.loading) return <div className="space-y-6">{header}<Card><LoadingState label="Forecasting demand and optimizing the plan…" /></Card></div>;
+  if (data.loading) return <div className="space-y-6">{header}<StrategySkeleton /></div>;
   if (data.error || !data.data) return <div className="space-y-6">{header}<ErrorState message={data.error ?? "No data"} /></div>;
 
   const { view, run } = data.data;
-  const plans = view.plans;
-  const plan = plans.find((p) => p.plan_id === (selected ?? view.proposed_plan_id)) ?? plans[0];
+  return <PlanningBody header={header} view={view} run={run} selected={selected} setSelected={setSelected}
+    onRefresh={async () => { const v = await api.planning(eventId); if (data.data) data.setData({ ...data.data, view: v }); }} />;
+}
 
-  function replace(p: ProductionPlan) {
-    if (!data.data) return;
-    const others = data.data.view.plans.filter((x) => x.plan_id !== p.plan_id).map((x) =>
-      p.status === "PROPOSED" && x.status === "PROPOSED" ? { ...x, status: "DRAFT" as const } : x);
-    const all = [...others, p].sort((a, b) => a.plan_id.localeCompare(b.plan_id));
-    data.setData({ ...data.data, view: { ...data.data.view, plans: all,
-      proposed_plan_id: p.status === "PROPOSED" || p.status === "APPROVED" ? p.plan_id : data.data.view.proposed_plan_id } });
-    setSelected(p.plan_id);
-  }
+function PlanningBody({ header, view, run, selected, setSelected, onRefresh }: {
+  header: React.ReactNode; view: PlanningView; run: WorkflowRun | null; selected: string | null;
+  setSelected: (id: string) => void; onRefresh: () => Promise<void>;
+}) {
+  const strategies = useMemo(() => sortStrategies(view.strategies), [view.strategies]);
+  const fallback = strategies.find((p) => p.status === "APPROVED") ?? strategies.find((p) => p.status === "PROPOSED")
+    ?? strategies.find((p) => p.recommended) ?? strategies[0];
+  const plan = strategies.find((p) => p.plan_id === selected) ?? fallback;
+  const byGemini = run?.mode === "adk_gemini" && run.findings.some((f) => f.agent === "production_planner" && f.method === "adk_gemini");
+  if (!plan) return <div className="space-y-6">{header}<Card><EmptyState icon={Factory} title="No plan yet" description="Run the response workflow to compare strategies." /></Card></div>;
 
   return (
     <div className="space-y-6">
       {header}
-      <PlanPicker plans={plans} selected={plan.plan_id} onSelect={setSelected} eventId={eventId} onNewPlan={replace} />
-      <ApprovalCard plan={plan} onChange={replace} />
-      <KpiCompare base={plan.baseline} opt={plan.optimized} plan={plan} />
+      <section aria-label="Strategy comparison" className="space-y-5">
+        <StrategyCards plans={strategies} selected={plan.plan_id} onSelect={setSelected} byGemini={byGemini} />
+        <div className="grid gap-5 xl:grid-cols-[1fr_1.1fr]">
+          <TradeoffChart plans={strategies} selected={plan.plan_id} onSelect={setSelected} />
+          <WhyThisPlan plans={strategies} references={view.recommendation_references} byGemini={byGemini} />
+        </div>
+      </section>
 
+      <ApprovalCard key={`approve-${plan.plan_id}`} plan={plan} onChange={onRefresh} />
+
+      <div key={plan.plan_id} className="swap-in space-y-6">
       <div className="grid gap-5 xl:grid-cols-[1.1fr_1fr]">
         <Card>
           <CardHeader icon={CalendarRange} title="What changes" description={`${plan.label} · ${plan.weeks.length} weeks from ${weekLabel(plan.weeks[0])}`} />
@@ -93,6 +96,8 @@ function PlanningPage() {
       </div>
 
       <HeatmapCard plan={plan} />
+      <ProductTable plan={plan} />
+      </div>
 
       <LtbCard ltb={view.ltb} />
 
@@ -105,7 +110,6 @@ function PlanningPage() {
         </Card>
       </div>
 
-      <ProductTable plan={plan} />
       <p className="num text-xs text-subtle">
         {plan.solver.name} · {plan.solver.status === "OPTIMAL" ? `optimal within ${pct(plan.solver.gap_limit, 2)}` : plan.solver.status.toLowerCase()} ·{" "}
         {qty(plan.solver.variables)} decision variables · {qty(plan.solver.constraints)} constraints · solved in {(plan.solver.solve_ms / 1000).toFixed(2)} s.
@@ -115,63 +119,19 @@ function PlanningPage() {
   );
 }
 
-function PlanPicker({ plans, selected, onSelect, eventId, onNewPlan }: {
-  plans: ProductionPlan[]; selected: string; onSelect: (id: string) => void; eventId: string; onNewPlan: (p: ProductionPlan) => void;
-}) {
-  const [bridge, setBridge] = useState("1000");
+/** Approve or reject the selected strategy. Approving one that was not recommended needs a one-line reason. */
+function ApprovalCard({ plan, onChange }: { plan: ProductionPlan; onChange: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reason, setReason] = useState("");
+  const title = STRATEGY_META[plan.strategy].title;
 
-  async function run() {
+  async function act(fn: () => Promise<unknown>) {
     setBusy(true);
     setError(null);
     try {
-      onNewPlan(await api.optimize(eventId, Math.max(0, Math.round(Number(bridge) || 0))));
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Card className="flex flex-wrap items-end gap-4 px-5 py-4">
-      <div className="min-w-0 flex-1">
-        <p className="text-xs font-medium text-muted">Plans</p>
-        <div className="mt-1.5 flex flex-wrap gap-2" role="tablist" aria-label="Production plans">
-          {plans.map((p) => (
-            <button key={p.plan_id} role="tab" aria-selected={p.plan_id === selected} onClick={() => onSelect(p.plan_id)}
-              className={cn("rounded-lg border px-3 py-1.5 text-left text-sm transition-colors",
-                p.plan_id === selected ? "border-primary bg-primary-soft text-primary" : "border-border hover:bg-surface-muted")}>
-              <span className="font-medium">{p.inputs.bridge_buy_qty ? `Bridge buy ${qty(p.inputs.bridge_buy_qty)}` : "No bridge buy"}</span>
-              <span className="ml-2 text-xs text-subtle">{p.plan_id}</span>
-              {p.status !== "DRAFT" && <Badge tone={STATUS_BADGE[p.status].tone} className="ml-2">{STATUS_BADGE[p.status].label}</Badge>}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="flex items-end gap-2">
-        <label className="text-xs font-medium text-muted" htmlFor="bridge-qty">
-          What-if: bridge buy (units)
-          <input id="bridge-qty" type="number" min={0} step={500} value={bridge} onChange={(e) => setBridge(e.target.value)}
-            className={cn(inputClass, "mt-1.5 w-36")} />
-        </label>
-        <Button variant="secondary" onClick={run} disabled={busy}><Play aria-hidden /> {busy ? "Optimizing…" : "Run Optimizer"}</Button>
-      </div>
-      {error && <p role="alert" className="w-full text-sm text-critical">{error}</p>}
-    </Card>
-  );
-}
-
-function ApprovalCard({ plan, onChange }: { plan: ProductionPlan; onChange: (p: ProductionPlan) => void }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function act(fn: () => Promise<ProductionPlan>) {
-    setBusy(true);
-    setError(null);
-    try {
-      onChange(await fn());
+      await fn();
+      await onChange();
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -183,27 +143,42 @@ function ApprovalCard({ plan, onChange }: { plan: ProductionPlan; onChange: (p: 
     const ok = plan.status === "APPROVED";
     return (
       <div className={cn("flex items-center gap-3 rounded-xl border p-4", ok ? "border-success-border bg-success-soft" : "border-critical-border bg-critical-soft")}>
-        {ok ? <CircleCheck className="size-5 text-success" aria-hidden /> : <ThumbsDown className="size-5 text-critical" aria-hidden />}
-        <p className="text-sm text-text"><strong>{plan.plan_id} {ok ? "approved" : "rejected"}</strong> by {plan.decided_by}
-          {plan.decided_at ? ` on ${new Date(plan.decided_at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}` : ""}.
-          {ok ? " The plan is released to the lines." : ""}</p>
+        {ok ? <CircleCheck className="size-5 shrink-0 text-success" aria-hidden /> : <ThumbsDown className="size-5 shrink-0 text-critical" aria-hidden />}
+        <div className="text-sm text-text">
+          <p><strong>{title} ({plan.plan_id}) {ok ? "approved" : "rejected"}</strong> by {plan.decided_by}
+            {plan.decided_at ? ` on ${new Date(plan.decided_at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}` : ""}.
+            {ok ? " The plan is released to the lines." : ""}</p>
+          {plan.decision_reason && <p className="mt-0.5 text-muted">Reason: &ldquo;{plan.decision_reason}&rdquo;</p>}
+        </div>
       </div>
     );
   }
+  const override = !plan.recommended;
+  const approve = () => act(() => api.decidePlan(plan.plan_id, "APPROVED", override ? reason.trim() : undefined));
   return (
     <Card className={cn("px-5 py-4", plan.status === "PROPOSED" && "border-warning-border")}>
       <div className="flex flex-wrap items-center gap-4">
         <UserCheck className="size-5 text-warning" aria-hidden />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-text">
-            {plan.status === "PROPOSED" ? "The Production Planner agent proposed this plan. It needs your approval." : "This plan is a draft."}
+            {override ? `${title} is not the recommended plan. Approving it needs a one-line reason.`
+              : plan.status === "PROPOSED" ? `The Production Planner proposed ${title}. It needs your approval.`
+                : `The Production Planner recommends ${title}.`}
           </p>
-          {plan.proposal_note && <p className="mt-0.5 text-sm text-muted">&ldquo;{plan.proposal_note}&rdquo;</p>}
+          {!override && plan.proposal_note && plan.proposal_note !== plan.recommendation_rationale &&
+            <p className="mt-0.5 text-sm text-muted">&ldquo;{plan.proposal_note}&rdquo;</p>}
         </div>
-        {plan.status === "PROPOSED" ? (
+        {override ? (
+          <form className="flex w-full flex-wrap items-center gap-2 sm:w-auto" onSubmit={(e) => { e.preventDefault(); if (reason.trim()) void approve(); }}>
+            <label htmlFor="override-reason" className="sr-only">Reason for approving {title}</label>
+            <input id="override-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} required
+              placeholder="Why this plan instead?" className={cn(inputClass, "w-full sm:w-72")} />
+            <Button type="submit" disabled={busy || !reason.trim()}><ThumbsUp aria-hidden /> Approve {title}</Button>
+          </form>
+        ) : plan.status === "PROPOSED" ? (
           <div className="flex gap-2">
             <Button variant="secondary" disabled={busy} onClick={() => act(() => api.decidePlan(plan.plan_id, "REJECTED"))}><ThumbsDown aria-hidden /> Reject</Button>
-            <Button disabled={busy} onClick={() => act(() => api.decidePlan(plan.plan_id, "APPROVED"))}><ThumbsUp aria-hidden /> Approve Plan</Button>
+            <Button disabled={busy} onClick={approve}><ThumbsUp aria-hidden /> Approve Plan</Button>
           </div>
         ) : (
           <Button variant="secondary" disabled={busy} onClick={() => act(() => api.proposePlan(plan.plan_id))}>Propose for Approval</Button>
@@ -214,50 +189,28 @@ function ApprovalCard({ plan, onChange }: { plan: ProductionPlan; onChange: (p: 
   );
 }
 
-const millions = (x: number) => `$${(x / 1_000_000).toFixed(2)}M`;
-
-function KpiCompare({ base, opt, plan }: { base: PlanKpis; opt: PlanKpis; plan: ProductionPlan }) {
-  const tiles = [
-    { label: "Affected-product fill rate", now: pct(base.affected_fill_rate), next: pct(opt.affected_fill_rate), good: opt.affected_fill_rate >= base.affected_fill_rate },
-    { label: "Strategic-customer fill rate", now: pct(base.strategic_fill_rate), next: pct(opt.strategic_fill_rate), good: opt.strategic_fill_rate >= base.strategic_fill_rate },
-    { label: "Late unit-weeks", now: qty(base.late_unit_weeks), next: qty(opt.late_unit_weeks), good: opt.late_unit_weeks <= base.late_unit_weeks },
-    { label: "Gross margin (13 weeks)", now: millions(base.gross_margin), next: millions(opt.gross_margin), good: opt.gross_margin >= base.gross_margin,
-      note: opt.bridge_premium ? `after ${moneyCompact(opt.bridge_premium)} broker premium` : undefined },
-    { label: `${plan.inputs.part_id} used`, now: qty(base.component_used), next: qty(opt.component_used),
-      note: `${plan.inputs.alternative_part_id ?? "Alternative"}: ${qty(opt.alternative_used)} units` },
-  ];
-  return (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-      {tiles.map((t) => (
-        <div key={t.label} className="rounded-xl border border-border bg-surface p-4">
-          <p className="text-[13px] font-medium text-muted">{t.label}</p>
-          <p className={cn("num mt-2 text-[26px] font-semibold leading-none", t.good === false ? "text-critical" : "text-text")}>{t.next}</p>
-          <p className="num mt-1.5 text-xs text-subtle">Current schedule: {t.now}</p>
-          {t.note && <p className="mt-0.5 text-xs text-subtle">{t.note}</p>}
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function HeatmapCard({ plan }: { plan: ProductionPlan }) {
   const [mode, setMode] = useState<"optimized" | "current">("optimized");
+  const changed = useMemo(() => changedCells(plan.line_loads, plan.baseline_line_loads), [plan]);
+  const title = STRATEGY_META[plan.strategy].title;
   return (
     <Card>
       <CardHeader icon={Factory} title="Line utilization"
-        description={mode === "current" ? "Work orders as currently scheduled. Over 100% means the line cannot build it that week." : "After re-planning: load moved to the flex line and capacity respected."}
+        description={mode === "current" ? "Work orders as currently scheduled. Over 100% means the line cannot build it that week."
+          : `${title}: ${changed.size} line-weeks changed versus the current schedule (outlined).`}
         action={
           <div className="flex rounded-lg border border-border p-0.5 text-sm" role="tablist" aria-label="Schedule">
             {(["current", "optimized"] as const).map((m) => (
               <button key={m} role="tab" aria-selected={mode === m} onClick={() => setMode(m)}
                 className={cn("rounded-md px-3 py-1", mode === m ? "bg-primary text-white" : "text-muted hover:text-text")}>
-                {m === "current" ? "Current schedule" : "Optimized"}
+                {m === "current" ? "Current schedule" : title}
               </button>
             ))}
           </div>
         } />
       <div className="p-4">
-        <LineHeatmap loads={mode === "current" ? plan.baseline_line_loads : plan.line_loads} lines={plan.lines} weeks={plan.weeks} />
+        <LineHeatmap loads={mode === "current" ? plan.baseline_line_loads : plan.line_loads} lines={plan.lines} weeks={plan.weeks}
+          changed={mode === "current" ? undefined : changed} />
       </div>
     </Card>
   );
@@ -296,7 +249,7 @@ function ProductTable({ plan }: { plan: ProductionPlan }) {
               <th className="px-5 py-2.5">Product</th>
               <th className="px-3 py-2.5 text-right">Demand</th>
               <th className="px-3 py-2.5 text-right">Current schedule</th>
-              <th className="px-3 py-2.5 text-right">Optimized</th>
+              <th className="px-3 py-2.5 text-right">{STRATEGY_META[plan.strategy].title}</th>
               <th className="px-3 py-2.5 text-right">With {plan.inputs.alternative_part_id ?? "alternative"}</th>
               <th className="px-3 py-2.5 text-right">On flex line</th>
               <th className="px-5 py-2.5 text-right">Unmet</th>

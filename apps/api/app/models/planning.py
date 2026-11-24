@@ -71,6 +71,8 @@ class PlanKpis(BaseModel):
     component_supply: float
     component_remaining: float
     alternative_used: float
+    units_moved: float = 0  # units built in a different week or on a different line than scheduled
+    work_orders_changed: int = 0
 
 
 class LineWeekLoad(BaseModel):
@@ -134,9 +136,15 @@ class PlanInputs(BaseModel):
     alternative_lead_time_weeks: int
 
 
+PlanStrategy = Literal["MARGIN", "SERVICE", "STABILITY"]
+
+
 class ProductionPlan(BaseModel):
     plan_id: str
     event_id: str | None
+    strategy: PlanStrategy = "MARGIN"
+    recommended: bool = False
+    recommendation_rationale: str | None = None
     label: str
     weeks: list[str]
     inputs: PlanInputs
@@ -153,11 +161,13 @@ class ProductionPlan(BaseModel):
     proposal_note: str | None = None
     decided_by: str | None = None
     decided_at: str | None = None
+    decision_reason: str | None = None
 
 
 class PlanDecision(BaseModel):
     decision: Literal["APPROVED", "REJECTED"]
     decided_by: str = "Operations Manager"
+    reason: str | None = None  # required when approving a plan that is not the recommended one
 
 
 # -- last-time buy --------------------------------------------------------------

@@ -35,7 +35,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.agents.orchestrator import _configure_adk_env
-from app.agents.workflow_tools import WorkflowTools, choose_plan, deterministic_finding
+from app.agents.workflow_tools import WorkflowTools, choose_plan, choose_strategy, deterministic_finding
 from app.ai.grounding import (
     collect_numbers,
     collect_sources,
@@ -84,7 +84,8 @@ AGENTS: dict[str, tuple[str, str, list[str], str | None]] = {
     "demand_planner": ("Demand Planner", "Forecasts demand and finds when the component runs out.",
                        ["forecast_demand", "calculate_material_requirements"], "demand_findings"),
     "production_planner": ("Production Planner", "Re-plans lines and weeks with OR-Tools and proposes a plan.",
-                           ["optimize_production_plan", "get_bridge_supply_options", "propose_production_plan",
+                           ["optimize_production_plan", "get_bridge_supply_options", "compare_production_strategies",
+                            "propose_production_plan",
                             "recommend_last_time_buy", "choose_last_time_buy"],
                            "production_findings"),
     "response_coordinator": ("Response Coordinator", "Builds the action plan and the executive brief.",
@@ -166,10 +167,12 @@ INSTRUCTIONS = {
                           "2) If unmet_products is not empty, call get_bridge_supply_options, then call "
                           "optimize_production_plan again with bridge_buy_qty set to suggested_bridge_qty (never more "
                           "than the broker's available_stock).\n"
-                          "3) Compare the plans on affected_fill_rate, strategic_fill_rate, late_unit_weeks and "
-                          "gross_margin (gross_margin already deducts the broker premium). Prefer the plan that fills "
-                          "more demand unless its gross margin is lower.\n"
-                          "4) Call propose_production_plan with the chosen plan_id and a one-sentence rationale.\n"
+                          "3) Choose the bridge buy: prefer the plan that fills more demand unless its gross margin "
+                          "is lower (gross_margin already deducts the broker premium).\n"
+                          "4) Call compare_production_strategies with that bridge_buy_qty. Weigh affected_fill_rate, "
+                          "gross_margin, late_unit_weeks and units_moved across the three strategies, then call "
+                          "propose_production_plan with the recommended strategy's plan_id and one or two sentences "
+                          "on why it beats the other two, quoting their figures.\n"
                           "5) Call recommend_last_time_buy and pick one option with choose_last_time_buy, giving "
                           "one or two sentences that weigh write-off cost against lost margin.\n"
                           "6) Summarise the proposed plan against the current schedule, say it awaits approval, and "
@@ -466,7 +469,9 @@ async def _run_deterministic(ctx: EventContext, tools: WorkflowTools, rec: Recor
         if kind == "llm":
             run_tool = call(name)
             if name == "production_planner":
-                plan_id, why = choose_plan(run_tool)
+                plan_id, _ = choose_plan(run_tool)
+                bridge = ctx.store.get_production_plan(plan_id).inputs.bridge_buy_qty
+                plan_id, why = choose_strategy(run_tool, bridge)
                 run_tool("propose_production_plan", plan_id=plan_id, rationale=why)
                 options = run_tool("recommend_last_time_buy")
                 pick = next(o for o in ctx.ltb().options if o.key == options["lowest_risk_option"])
@@ -537,8 +542,10 @@ async def execute(ctx: EventContext, run: WorkflowRun, queue: asyncio.Queue | No
 
         # The workflow must always end with a proposal and an action plan.
         if ctx.proposed_plan() is None:
-            plan_id, why = choose_plan(lambda name, **args: tools.all()[name](**args))
-            ctx.propose(plan_id, why)
+            direct = lambda name, **args: tools.all()[name](**args)  # noqa: E731
+            plan_id, _ = choose_plan(direct)
+            plan_id, why = choose_strategy(direct, ctx.store.get_production_plan(plan_id).inputs.bridge_buy_qty)
+            ctx.propose(plan_id, why, recommend=True)
         if ctx.event_id not in ctx.store.action_plans:
             ctx.action_plan()
         if run.market is None:

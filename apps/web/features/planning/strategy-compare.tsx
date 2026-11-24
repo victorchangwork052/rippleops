@@ -1,0 +1,345 @@
+"use client";
+
+import {
+  Anchor,
+  ArrowDown,
+  ArrowUp,
+  CircleDollarSign,
+  Lightbulb,
+  Minus,
+  ScatterChart as ScatterIcon,
+  Sparkles,
+  Truck,
+  type LucideIcon,
+} from "lucide-react";
+import type { KeyboardEvent } from "react";
+import {
+  CartesianGrid,
+  Cell,
+  LabelList,
+  ResponsiveContainer,
+  Scatter,
+  ScatterChart,
+  Tooltip,
+  XAxis,
+  YAxis,
+  ZAxis,
+} from "recharts";
+
+import { GroundedText, SourceTags } from "@/components/grounded-text";
+import { Badge, Card, CardHeader } from "@/components/ui";
+import { pct, qty } from "@/lib/format";
+import type { NumberReference, PlanKpis, PlanStatus, PlanStrategy, ProductionPlan } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+export const STRATEGY_META: Record<PlanStrategy, { title: string; intent: string; icon: LucideIcon }> = {
+  MARGIN: { title: "Protect margin", intent: "Highest gross margin; lateness is weighed against margin.", icon: CircleDollarSign },
+  SERVICE: { title: "Protect delivery", intent: "Ship on time; buys extra broker stock to clear lateness.", icon: Truck },
+  STABILITY: { title: "Minimal disruption", intent: "Keep work orders in their scheduled week and line.", icon: Anchor },
+};
+const ORDER: PlanStrategy[] = ["MARGIN", "SERVICE", "STABILITY"];
+
+const STATUS_LABEL: Partial<Record<PlanStatus, { label: string; tone: "warning" | "success" | "critical" }>> = {
+  PROPOSED: { label: "Awaiting approval", tone: "warning" },
+  APPROVED: { label: "Approved", tone: "success" },
+  REJECTED: { label: "Rejected", tone: "critical" },
+};
+
+const millions = (x: number) => `$${(x / 1_000_000).toFixed(2)}M`;
+const sign = (x: number) => (x > 0 ? "+" : x < 0 ? "−" : "±");
+const signedK = (x: number) => `${sign(x)}$${(Math.abs(x) / 1000).toFixed(1)}K`;
+const signedQty = (x: number) => `${sign(x)}${qty(Math.abs(x))}`;
+const signedPts = (x: number) => `${sign(x)}${Math.abs(x * 100).toFixed(1)} pts`;
+
+interface Kpi {
+  key: string;
+  label: string;
+  better: "high" | "low";
+  get: (k: PlanKpis) => number;
+  value: (v: number) => string;
+  delta: (d: number) => string;
+  /** Deltas smaller than this read as "no change". */
+  eps: number;
+}
+
+const KPIS: Kpi[] = [
+  { key: "fill", label: "Fill rate (affected)", better: "high", get: (k) => k.affected_fill_rate, value: (v) => pct(v), delta: signedPts, eps: 0.0005 },
+  { key: "margin", label: "Gross margin", better: "high", get: (k) => k.gross_margin, value: millions, delta: signedK, eps: 50 },
+  { key: "late", label: "Late unit-weeks", better: "low", get: (k) => k.late_unit_weeks, value: qty, delta: signedQty, eps: 0.5 },
+  { key: "moved", label: "Units moved", better: "low", get: (k) => k.units_moved, value: qty, delta: signedQty, eps: 0.5 },
+];
+
+export function sortStrategies(plans: ProductionPlan[]): ProductionPlan[] {
+  return [...plans].sort((a, b) => ORDER.indexOf(a.strategy) - ORDER.indexOf(b.strategy));
+}
+
+function Delta({ d, kpi, vs = "the current schedule" }: { d: number; kpi: Kpi; vs?: string }) {
+  if (Math.abs(d) < kpi.eps) {
+    return <span className="num inline-flex items-center gap-0.5 text-xs text-subtle"><Minus className="size-3" aria-hidden />no change</span>;
+  }
+  const good = kpi.better === "high" ? d > 0 : d < 0;
+  const Icon = d > 0 ? ArrowUp : ArrowDown;
+  return (
+    <span className={cn("num inline-flex items-center gap-0.5 text-xs font-medium", good ? "text-success" : "text-critical")}>
+      <Icon className="size-3" aria-hidden />
+      {kpi.delta(d)}
+      <span className="sr-only">{good ? "(better" : "(worse"} than {vs})</span>
+    </span>
+  );
+}
+
+function StrategyCard({ plan, all, selected, byGemini, onSelect, onKey }: {
+  plan: ProductionPlan;
+  all: ProductionPlan[];
+  selected: boolean;
+  byGemini: boolean;
+  onSelect: () => void;
+  onKey: (e: KeyboardEvent<HTMLDivElement>) => void;
+}) {
+  const meta = STRATEGY_META[plan.strategy];
+  const status = STATUS_LABEL[plan.status];
+  return (
+    <div role="radio" aria-checked={selected} tabIndex={selected ? 0 : -1} onClick={onSelect} onKeyDown={onKey}
+      aria-label={`${meta.title}${plan.recommended ? ", recommended" : ""}`}
+      className={cn(
+        "relative flex cursor-pointer flex-col rounded-xl border bg-surface p-4 text-left outline-none transition-[border-color,box-shadow,background-color] duration-150",
+        "focus-visible:ring-2 focus-visible:ring-primary/40",
+        plan.recommended ? "border-primary bg-primary-soft/60" : "border-border hover:border-border-strong",
+        selected && "ring-2 ring-primary/30",
+      )}>
+      <div className="flex items-start gap-2.5">
+        <span className={cn("grid size-8 shrink-0 place-items-center rounded-lg", plan.recommended ? "bg-primary text-white" : "bg-surface-muted text-muted")}>
+          <meta.icon className="size-[18px]" aria-hidden />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[15px] font-semibold leading-tight text-text">{meta.title}</p>
+          <p className="mt-0.5 text-xs leading-snug text-subtle">{meta.intent}</p>
+        </div>
+        <span aria-hidden className={cn("mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border-2",
+          selected ? "border-primary" : "border-border-strong")}>
+          {selected && <span className="size-2 rounded-full bg-primary" />}
+        </span>
+      </div>
+
+      <div className="mt-2.5 flex min-h-[22px] flex-wrap gap-1.5">
+        {plan.recommended && (
+          <Badge tone="primary" title={byGemini ? "Chosen by the Gemini Production Planner agent" : "Chosen by the calculated planner rule"}>
+            {byGemini && <Sparkles aria-hidden />} Recommended by Production Planner
+          </Badge>
+        )}
+        {status && <Badge tone={status.tone}>{status.label}</Badge>}
+      </div>
+
+      <dl className="mt-3 space-y-3">
+        {KPIS.map((kpi) => {
+          const values = all.map((p) => kpi.get(p.optimized));
+          const v = kpi.get(plan.optimized);
+          const lo = Math.min(...values);
+          const hi = Math.max(...values);
+          const best = hi - lo >= kpi.eps && v === (kpi.better === "high" ? hi : lo);
+          // Bars share one scale across the three cards (relative to the spread, so small gaps stay visible).
+          const width = hi - lo < kpi.eps ? 100 : 18 + (82 * (v - lo)) / (hi - lo);
+          return (
+            <div key={kpi.key}>
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className="flex items-center gap-1.5 text-xs font-medium text-muted">
+                  {kpi.label}
+                  {best && <span className="rounded bg-success-soft px-1 py-px text-[10px] font-semibold uppercase tracking-wide text-success">Best</span>}
+                </dt>
+                <dd className="num text-right text-[17px] font-semibold leading-none text-text">{kpi.value(v)}</dd>
+              </div>
+              <div className="mt-1.5 flex items-center gap-3">
+                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-muted ring-1 ring-inset ring-border" aria-hidden>
+                  <div className={cn("h-full rounded-full transition-[width] duration-200", plan.recommended || selected ? "bg-primary" : "bg-border-strong")}
+                    style={{ width: `${width}%` }} />
+                </div>
+                <Delta d={v - kpi.get(plan.baseline)} kpi={kpi} />
+              </div>
+            </div>
+          );
+        })}
+      </dl>
+
+      <p className="num mt-3.5 border-t border-border pt-2.5 text-xs text-subtle">
+        {plan.inputs.bridge_buy_qty ? `Bridge buy ${qty(plan.inputs.bridge_buy_qty)} units` : "No bridge buy"} ·{" "}
+        {qty(plan.optimized.work_orders_changed)} work orders changed · {plan.plan_id}
+      </p>
+    </div>
+  );
+}
+
+/** The three strategies as a radio group; the selected one drives the rest of the page. */
+export function StrategyCards({ plans, selected, onSelect, byGemini }: {
+  plans: ProductionPlan[];
+  selected: string;
+  onSelect: (planId: string) => void;
+  byGemini: boolean;
+}) {
+  function onKey(e: KeyboardEvent<HTMLDivElement>, i: number) {
+    const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+    if (e.key === " " || e.key === "Enter") {
+      e.preventDefault();
+      onSelect(plans[i].plan_id);
+      return;
+    }
+    if (!step) return;
+    e.preventDefault();
+    const next = (i + step + plans.length) % plans.length;
+    onSelect(plans[next].plan_id);
+    const group = e.currentTarget.parentElement;
+    (group?.children[next] as HTMLElement | undefined)?.focus();
+  }
+  return (
+    <div role="radiogroup" aria-label="Production strategies" className="grid gap-4 lg:grid-cols-3">
+      {plans.map((p, i) => (
+        <StrategyCard key={p.plan_id} plan={p} all={plans} selected={p.plan_id === selected} byGemini={byGemini}
+          onSelect={() => onSelect(p.plan_id)} onKey={(e) => onKey(e, i)} />
+      ))}
+    </div>
+  );
+}
+
+/** Loading placeholder: the three titles are already visible. */
+export function StrategySkeleton() {
+  return (
+    <div className="grid gap-4 lg:grid-cols-3" aria-busy="true" aria-label="Solving three strategies">
+      {ORDER.map((s) => {
+        const meta = STRATEGY_META[s];
+        return (
+          <div key={s} className="rounded-xl border border-border bg-surface p-4">
+            <div className="flex items-start gap-2.5">
+              <span className="grid size-8 place-items-center rounded-lg bg-surface-muted text-muted"><meta.icon className="size-[18px]" aria-hidden /></span>
+              <div>
+                <p className="text-[15px] font-semibold leading-tight text-text">{meta.title}</p>
+                <p className="mt-0.5 text-xs text-subtle">{meta.intent}</p>
+              </div>
+            </div>
+            <div className="mt-5 space-y-4 motion-safe:animate-pulse">
+              {KPIS.map((k) => (
+                <div key={k.key}>
+                  <div className="flex justify-between"><span className="text-xs text-muted">{k.label}</span><span className="h-4 w-16 rounded bg-surface-muted" /></div>
+                  <div className="mt-1.5 h-1.5 rounded-full bg-surface-muted" />
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+interface Point { id: string; name: string; margin: number; fill: number; moved: number; current?: boolean }
+
+type Side = "top" | "bottom" | "left";
+// Fixed label sides so close points never print on top of each other.
+const LABEL_SIDE: Record<PlanStrategy, Side> = { MARGIN: "bottom", SERVICE: "top", STABILITY: "left" };
+
+/** A one-line point label (Recharts' default wraps to the point's width). */
+function pointLabel(text: string, side: Side, strong: boolean, muted = false) {
+  function PointLabel(props: { x?: number | string; y?: number | string; width?: number | string; height?: number | string }) {
+    const cx = Number(props.x ?? 0) + Number(props.width ?? 0) / 2;
+    const cy = Number(props.y ?? 0) + Number(props.height ?? 0) / 2;
+    const r = Number(props.width ?? 0) / 2 + 6;
+    const at = side === "top" ? { x: cx, y: cy - r - 2, anchor: "middle" as const } : side === "bottom" ? { x: cx, y: cy + r + 10, anchor: "middle" as const }
+      : { x: cx - r, y: cy + 4, anchor: "end" as const };
+    return (
+      <text x={at.x} y={at.y} textAnchor={at.anchor} fontSize={11.5} fontWeight={strong ? 600 : 500}
+        fill={muted ? "var(--text-subtle)" : "var(--text)"}>{text}</text>
+    );
+  }
+  return PointLabel;
+}
+
+/** Margin vs fill rate, point size = units moved, with the current schedule in grey. */
+export function TradeoffChart({ plans, selected, onSelect }: { plans: ProductionPlan[]; selected: string; onSelect: (planId: string) => void }) {
+  const base = plans[0]?.baseline;
+  const points: (Point & { strategy: PlanStrategy })[] = plans.map((p) => ({
+    id: p.plan_id, name: STRATEGY_META[p.strategy].title, margin: p.optimized.gross_margin,
+    fill: p.optimized.affected_fill_rate, moved: p.optimized.units_moved, strategy: p.strategy,
+  }));
+  const current: Point[] = base ? [{ id: "current", name: "Current schedule", margin: base.gross_margin, fill: base.affected_fill_rate, moved: base.units_moved, current: true }] : [];
+  const AXIS = { fontSize: 12, fill: "var(--text-subtle)" };
+  return (
+    <Card>
+      <CardHeader icon={ScatterIcon} title="Trade-off" description="Gross margin against affected fill rate. Larger points move more units." />
+      <div className="h-[280px] px-2 py-3" role="img"
+        aria-label={points.map((p) => `${p.name}: ${millions(p.margin)} margin, ${pct(p.fill)} fill, ${qty(p.moved)} units moved`).join("; ")}>
+        <ResponsiveContainer width="100%" height="100%">
+          <ScatterChart margin={{ top: 34, right: 36, bottom: 8, left: 4 }}>
+            <CartesianGrid stroke="var(--border)" />
+            <XAxis type="number" dataKey="margin" name="Gross margin" tickFormatter={millions} tick={AXIS} tickLine={false}
+              axisLine={false} domain={["dataMin - 20000", "dataMax + 20000"]} tickCount={5} />
+            <YAxis type="number" dataKey="fill" name="Fill rate" tickFormatter={(v) => pct(v, 0)} tick={AXIS} tickLine={false}
+              axisLine={false} width={44} domain={[(min: number) => Math.max(0, Math.floor((min - 0.03) * 20) / 20), 1]} />
+            <ZAxis type="number" dataKey="moved" range={[70, 520]} domain={[0, "dataMax"]} />
+            <Tooltip cursor={false} content={({ active, payload }) => {
+              const d = active && payload?.[0] ? (payload[0].payload as Point) : null;
+              if (!d) return null;
+              return (
+                <div className="num rounded-lg border border-border bg-surface px-3 py-2 text-xs shadow-md">
+                  <p className="font-semibold text-text">{d.name}</p>
+                  <p className="text-muted">{millions(d.margin)} margin · {pct(d.fill)} fill · {qty(d.moved)} moved</p>
+                </div>
+              );
+            }} />
+            <Scatter data={current} isAnimationActive={false}>
+              <Cell fill="var(--text-subtle)" fillOpacity={0.45} />
+              <LabelList dataKey="name" content={pointLabel("Current schedule", "top", false, true)} />
+            </Scatter>
+            {points.map((p) => (
+              <Scatter key={p.id} data={[p]} isAnimationActive={false} onClick={() => onSelect(p.id)} className="cursor-pointer"
+                fill="var(--primary)" fillOpacity={p.id === selected ? 0.9 : 0.35} stroke="var(--primary)" strokeWidth={p.id === selected ? 2 : 1}>
+                <LabelList dataKey="name" content={pointLabel(p.name, LABEL_SIDE[p.strategy], p.id === selected)} />
+              </Scatter>
+            ))}
+          </ScatterChart>
+        </ResponsiveContainer>
+      </div>
+    </Card>
+  );
+}
+
+/** The planner's rationale for the recommended strategy, then how it differs from the alternatives. */
+export function WhyThisPlan({ plans, references, byGemini }: { plans: ProductionPlan[]; references: NumberReference[]; byGemini: boolean }) {
+  const rec = plans.find((p) => p.recommended);
+  if (!rec) return null;
+  const others: { name: string; k: PlanKpis }[] = [
+    ...plans.filter((p) => p.plan_id !== rec.plan_id).map((p) => ({ name: STRATEGY_META[p.strategy].title, k: p.optimized })),
+    { name: "Current schedule", k: rec.baseline },
+  ];
+  const o = rec.optimized;
+  return (
+    <Card>
+      <CardHeader icon={Lightbulb} title="Why this plan"
+        description={<>Production Planner recommends <strong className="font-semibold text-text">{STRATEGY_META[rec.strategy].title}</strong></>}
+        action={byGemini ? <Badge tone="primary"><Sparkles aria-hidden /> Gemini</Badge> : <Badge tone="neutral">Calculated rule</Badge>} />
+      <div className="space-y-3 px-5 py-4">
+        {rec.recommendation_rationale && (
+          <GroundedText text={rec.recommendation_rationale} references={references} className="text-sm leading-relaxed text-text" />
+        )}
+        <SourceTags references={references} />
+        <ul className="divide-y divide-border rounded-lg border border-border">
+          {others.map(({ name, k }) => {
+            const items = [
+              { kpi: KPIS[1], d: o.gross_margin - k.gross_margin, word: "margin" },
+              { kpi: KPIS[0], d: o.affected_fill_rate - k.affected_fill_rate, word: "fill rate" },
+              { kpi: KPIS[2], d: o.late_unit_weeks - k.late_unit_weeks, word: "late unit-weeks" },
+              { kpi: KPIS[3], d: o.units_moved - k.units_moved, word: "units moved" },
+            ];
+            return (
+              <li key={name} className="px-3 py-2 text-xs">
+                <p className="mb-1 font-medium text-muted">vs {name}</p>
+                <p className="flex flex-wrap gap-x-4 gap-y-1">
+                {items.map(({ kpi, d, word }) => (
+                  <span key={word} className="whitespace-nowrap"><Delta d={d} kpi={kpi} vs={name} /> <span className="text-subtle">{word}</span></span>
+                ))}
+                </p>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </Card>
+  );
+}

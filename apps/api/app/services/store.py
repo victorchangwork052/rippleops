@@ -57,6 +57,8 @@ class DemoStore:
             self.forecasts: dict[str, DemandForecast] = {}
             self.material_plans: dict[str, MaterialPlan] = {}
             self.production_plans: dict[str, ProductionPlan] = {}  # by plan id
+            # The three strategy plans last compared, by event id: (chosen bridge buy, [plan ids]).
+            self.strategy_sets: dict[str, tuple[int, list[str]]] = {}
             self.workflow_runs: dict[str, WorkflowRun] = {}  # by event id (latest)
             self.ltb: dict[str, LastTimeBuy] = {}  # last-time-buy recommendation, by event id
             self._plan_seq = itertools.count(1)

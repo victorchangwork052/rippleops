@@ -573,6 +573,8 @@ export interface PlanKpis {
   component_supply: number;
   component_remaining: number;
   alternative_used: number;
+  units_moved: number;
+  work_orders_changed: number;
 }
 
 export interface LineWeekLoad {
@@ -610,9 +612,14 @@ export interface PlanChange {
 
 export type PlanStatus = "DRAFT" | "PROPOSED" | "APPROVED" | "REJECTED";
 
+export type PlanStrategy = "MARGIN" | "SERVICE" | "STABILITY";
+
 export interface ProductionPlan {
   plan_id: string;
   event_id: string | null;
+  strategy: PlanStrategy;
+  recommended: boolean;
+  recommendation_rationale: string | null;
   label: string;
   weeks: string[];
   inputs: {
@@ -645,12 +652,15 @@ export interface ProductionPlan {
   proposal_note: string | null;
   decided_by: string | null;
   decided_at: string | null;
+  decision_reason: string | null;
 }
 
 export interface PlanningView {
   forecast: DemandForecast;
   materials: MaterialPlan;
   plans: ProductionPlan[];
+  strategies: ProductionPlan[];
+  recommendation_references: NumberReference[];
   proposed_plan_id: string | null;
   ltb: LastTimeBuy;
 }

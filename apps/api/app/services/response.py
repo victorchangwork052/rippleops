@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.ai.grounding import collect_numbers, unverified_numbers
 from app.config import Settings
 from app.db.repository import Repository
 from app.integrations.providers import Integrations, get_integrations
@@ -24,6 +25,25 @@ from app.services import planning, sourcing
 from app.services.actions import build_plan
 from app.services.scenario import run_scenario
 from app.services.store import DemoStore
+
+
+def _money(x: float) -> str:
+    return f"${x / 1_000_000:.2f}M" if abs(x) >= 1_000_000 else f"${x:,.0f}"
+
+
+def strategy_rationale(pick: ProductionPlan, plans: list[ProductionPlan]) -> str:
+    """The calculated rationale for the deterministic pick (no Gemini)."""
+    o = pick.optimized
+    label = planning.STRATEGIES[pick.strategy].label
+    text = (f"{label} fills {o.affected_fill_rate:.1%} of affected demand with {_money(o.gross_margin)} gross "
+            f"margin and moves {o.units_moved:,.0f} units")
+    text += f", with a {pick.inputs.bridge_buy_qty:,}-unit bridge buy." if pick.inputs.bridge_buy_qty else "."
+    others = [p for p in plans if p.plan_id != pick.plan_id]
+    if others:
+        text += " It has the best affected fill rate" + (
+            "; ties go to higher margin, then fewer units moved." if any(
+                p.optimized.affected_fill_rate == o.affected_fill_rate for p in others) else ".")
+    return text
 
 EVIDENCE_PARTS = ("performance", "sanctions", "news")
 
@@ -110,24 +130,75 @@ class EventContext:
             self.store.material_plans[self.event_id] = planning.material_plan(self.repo, self.part_id, self.forecast())
         return self.store.material_plans[self.event_id]
 
-    def optimize(self, bridge_buy_qty: int = 0, label: str = "") -> ProductionPlan:
+    def _cached_plan(self, bridge_buy_qty: int, strategy: str) -> ProductionPlan | None:
         for existing in self.store.event_plans(self.event_id):
-            if existing.inputs.bridge_buy_qty == bridge_buy_qty and existing.status != "REJECTED":
+            if (existing.inputs.bridge_buy_qty == bridge_buy_qty and existing.strategy == strategy
+                    and existing.status != "REJECTED"):
                 return existing
+        return None
+
+    def optimize(self, bridge_buy_qty: int = 0, label: str = "", strategy: str = "MARGIN") -> ProductionPlan:
+        existing = self._cached_plan(bridge_buy_qty, strategy)
+        if existing:
+            return existing
         plan = planning.optimize_production(
             self.repo, self.integrations, self.part_id, self.alternative(), bridge_buy_qty,
-            plan_id=self.store.next_plan_id(self.event_id), event_id=self.event_id, label=label)
+            plan_id=self.store.next_plan_id(self.event_id), event_id=self.event_id, label=label, strategy=strategy)
         self.store.save_production_plan(plan)
         return plan
 
-    def propose(self, plan_id: str, note: str) -> ProductionPlan:
+    def compare_strategies(self, bridge_buy_qty: int) -> list[ProductionPlan]:
+        """Margin, delivery and stability plans for the chosen bridge buy (cached like every plan)."""
+        cached = self.store.strategy_sets.get(self.event_id)
+        if cached and cached[0] == bridge_buy_qty:
+            return [self.store.get_production_plan(pid) for pid in cached[1]]
+        out = []
+        for plan in planning.strategy_plans(self.repo, self.integrations, self.part_id, self.alternative(),
+                                            bridge_buy_qty):
+            existing = self._cached_plan(plan.inputs.bridge_buy_qty, plan.strategy)
+            if existing is None:
+                existing = plan.model_copy(update={"plan_id": self.store.next_plan_id(self.event_id),
+                                                   "event_id": self.event_id})
+                self.store.save_production_plan(existing)
+            out.append(existing)
+        self.store.strategy_sets[self.event_id] = (bridge_buy_qty, [p.plan_id for p in out])
+        return out
+
+    def ensure_strategies(self) -> list[ProductionPlan]:
+        """The strategy comparison for the Planning page. Without a workflow run, compare at no bridge
+        buy and mark the deterministic pick as recommended (nothing is proposed)."""
+        plans = self.strategies()
+        if plans:
+            return plans
+        plans = self.compare_strategies(0)
+        pick = planning.deterministic_strategy(plans)
+        self.store.set_plan_status(pick.plan_id, recommended=True,
+                                   recommendation_rationale=strategy_rationale(pick, plans))
+        return self.strategies()
+
+    def strategies(self) -> list[ProductionPlan]:
+        cached = self.store.strategy_sets.get(self.event_id)
+        return [self.store.get_production_plan(pid) for pid in cached[1]] if cached else []
+
+    def propose(self, plan_id: str, note: str, recommend: bool = False) -> ProductionPlan:
+        """Submit a plan for approval. With `recommend`, it also becomes the planner's recommended
+        strategy, and `note` its rationale (replaced by the calculated one if it quotes a figure
+        no tool returned)."""
         plan = self.store.get_production_plan(plan_id)
         if plan.event_id != self.event_id:
             raise planning.PlanningInputError(f"{plan_id} belongs to another event.")
         for other in self.store.event_plans(self.event_id):
             if other.plan_id != plan_id and other.status == "PROPOSED":
                 self.store.set_plan_status(other.plan_id, status="DRAFT")
-        return self.store.set_plan_status(plan_id, status="PROPOSED", proposal_note=note)
+        update: dict[str, Any] = {"status": "PROPOSED", "proposal_note": note}
+        if recommend and plan_id in [p.plan_id for p in self.strategies()]:
+            if unverified_numbers(note, collect_numbers(self.numbers_pool())):
+                note = strategy_rationale(plan, self.strategies())
+            for other in self.strategies():
+                if other.plan_id != plan_id:
+                    self.store.set_plan_status(other.plan_id, recommended=False, recommendation_rationale=None)
+            update |= {"recommended": True, "recommendation_rationale": note, "proposal_note": note}
+        return self.store.set_plan_status(plan_id, **update)
 
     def proposed_plan(self) -> ProductionPlan | None:
         plans = self.store.event_plans(self.event_id)

@@ -12,6 +12,13 @@ Google OR-Tools CP-SAT:
 * maximize gross margin, minus a penalty for every unit-week of lateness
   (doubled for strategic customers).
 
+Three strategies weight that objective differently: MARGIN is the objective
+above, SERVICE raises the lateness penalty, and STABILITY adds a penalty for
+every unit built in a different week or on a different line than its work
+order is scheduled. In this data more lateness weight alone barely changes the
+plan (late units are short of the component, not of capacity), so SERVICE also
+buys enough broker stock to clear the lateness; see `strategy_plans`.
+
 `baseline_plan` simulates the current schedule with no response, for comparison.
 The solver is single-threaded with a deterministic time limit, so the same
 inputs always give the same plan.
@@ -22,6 +29,7 @@ from __future__ import annotations
 import math
 import time
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
@@ -49,6 +57,21 @@ SOLVER_DETERMINISTIC_TIME = 5.0
 SOLVER_GAP = 0.0005  # stop once within 0.05% of the proven optimum
 
 
+@dataclass(frozen=True)
+class Strategy:
+    key: str
+    label: str
+    late_multiplier: float = 1.0  # on LATE_PENALTY_SHARE
+    move_penalty_share: float = 0.0  # of selling price, per unit built off its scheduled week or line
+
+
+STRATEGIES: dict[str, Strategy] = {s.key: s for s in (
+    Strategy("MARGIN", "Protect margin"),
+    Strategy("SERVICE", "Protect delivery", late_multiplier=4.0),
+    Strategy("STABILITY", "Minimal disruption", move_penalty_share=0.5),
+)}
+
+
 class PlanningInputError(ValueError):
     pass
 
@@ -62,6 +85,7 @@ class PlanningData:
     names: dict[str, str]
     demand: dict[tuple[str, int], float]
     strategic: set[str]
+    work_orders: dict[tuple[str, int], int]  # (product, week) -> number of work orders
     hours: dict[str, dict[str, float]]  # product -> line -> hours per unit
     primary: dict[str, str]
     capacity: dict[str, float]
@@ -82,8 +106,10 @@ def load_planning_data(repo: Repository, part_id: str, alternative: str | None) 
     wpos = {w: i for i, w in enumerate(weeks)}
     demand: dict[tuple[str, int], float] = defaultdict(float)
     strategic: set[str] = set()
+    work_orders: dict[tuple[str, int], int] = defaultdict(int)
     for wo in snap.work_orders:
         demand[(wo.product_id, wpos[wo.planned_week])] += wo.quantity
+        work_orders[(wo.product_id, wpos[wo.planned_week])] += 1
         if wo.customer_priority == "STRATEGIC":
             strategic.add(wo.product_id)
     products = sorted({wo.product_id for wo in snap.work_orders})
@@ -99,7 +125,7 @@ def load_planning_data(repo: Repository, part_id: str, alternative: str | None) 
     data = PlanningData(
         part_id=part_id, weeks=weeks, products=products, affected=set(usage) & set(products),
         names={p: index.item_name(p) for p in products}, demand=dict(demand), strategic=strategic,
-        hours=dict(hours), primary=primary,
+        work_orders=dict(work_orders), hours=dict(hours), primary=primary,
         capacity={line.line_id: line.weekly_capacity_hours for line in snap.production_lines},
         line_names={line.line_id: line.line_name for line in snap.production_lines},
         usage=usage, price=price, margin_original={p: price[p] - base.cost(p).total for p in products})
@@ -188,12 +214,24 @@ def _kpis(d: PlanningData, s: _Solution, supply: float, bridge_premium: float = 
 
     total_d = sum(demand.values())
     total_b = sum(built.values())
+    moved, changed = _disruption(d, s)
     return PlanKpis(
         demand_units=total_d, built_units=total_b, unmet_units=total_d - total_b, fill_rate=fill(d.products),
         affected_fill_rate=fill(d.affected), strategic_fill_rate=fill([p for p in d.products if p in d.strategic]),
         late_unit_weeks=late, gross_margin=round(margin - bridge_premium, 2), bridge_premium=round(bridge_premium, 2),
         component_used=used, component_supply=supply,
-        component_remaining=supply - used, alternative_used=alt_used)
+        component_remaining=supply - used, alternative_used=alt_used,
+        units_moved=moved, work_orders_changed=changed)
+
+
+def _disruption(d: PlanningData, s: _Solution) -> tuple[float, int]:
+    """Units built in a different week or on a different line than scheduled, and the
+    work orders whose product-week is not built as scheduled on its primary line."""
+    moved = sum(max(0.0, q - (d.demand.get((p, w), 0.0) if line == d.primary[p] else 0.0))
+                for (p, line, w), q in s.build.items())
+    changed = sum(n for (p, w), n in d.work_orders.items()
+                  if s.build.get((p, d.primary[p], w), 0.0) < d.demand.get((p, w), 0.0))
+    return moved, changed
 
 
 def _line_loads(d: PlanningData, s: _Solution) -> list[LineWeekLoad]:
@@ -244,7 +282,8 @@ def baseline_plan(d: PlanningData, supply: float) -> _Solution:
 
 
 def solve_plan(d: PlanningData, on_hand: float, bridge_qty: int, bridge_week: int | None,
-               alt_early_supply: float, alt_lead_weeks: int) -> tuple[_Solution, SolverInfo]:
+               alt_early_supply: float, alt_lead_weeks: int,
+               strategy: str = "MARGIN") -> tuple[_Solution, SolverInfo]:
     from ortools.sat.python import cp_model
 
     m = cp_model.CpModel()
@@ -284,13 +323,22 @@ def solve_plan(d: PlanningData, on_hand: float, bridge_qty: int, bridge_week: in
         if w < alt_lead_weeks and u:
             m.add(sum(usage[p] * u[(p, t)] for (p, t) in u if t <= w) <= round(alt_early_supply * 100))
 
+    st = STRATEGIES[strategy]
     objective = []
     for (p, _line, w), var in x.items():
-        penalty = d.price[p] * LATE_PENALTY_SHARE * (STRATEGIC_MULTIPLIER if p in d.strategic else 1)
+        penalty = (d.price[p] * LATE_PENALTY_SHARE * st.late_multiplier
+                   * (STRATEGIC_MULTIPLIER if p in d.strategic else 1))
         # Building in week w removes (W - w) unit-weeks of lateness versus never building.
         objective.append(round((d.margin_original[p] + penalty * (W - w)) * 100) * var)
     for (p, _w), var in u.items():
         objective.append(round((d.margin_alternative[p] - d.margin_original[p]) * 100) * var)
+    if st.move_penalty_share:
+        # Units built beyond what this week's work orders schedule on this line count as moved.
+        for (p, line, w), var in x.items():
+            scheduled = int(d.demand.get((p, w), 0.0)) if line == d.primary[p] else 0
+            moved = m.new_int_var(0, total_demand[p], f"m_{p}_{line}_{w}")
+            m.add(moved >= var - scheduled)
+            objective.append(-round(d.price[p] * st.move_penalty_share * 100) * moved)
     m.maximize(sum(objective))
 
     solver = cp_model.CpSolver()
@@ -384,7 +432,7 @@ def _changes(d: PlanningData, s: _Solution, alternative: str | None, bridge_qty:
 
 def optimize_production(repo: Repository, integrations: Integrations, part_id: str, alternative: str | None,
                         bridge_buy_qty: int = 0, plan_id: str = "PLAN", event_id: str | None = None,
-                        label: str = "") -> ProductionPlan:
+                        label: str = "", strategy: str = "MARGIN") -> ProductionPlan:
     if bridge_buy_qty < 0:
         raise PlanningInputError("The bridge-buy quantity cannot be negative.")
     index = repo.index()
@@ -406,7 +454,9 @@ def optimize_production(repo: Repository, integrations: Integrations, part_id: s
         sp = index.supplier_part.get(alternative)
         alt_lead = math.ceil(sp.lead_time_days / 7) if sp else 0
 
-    solution, info = solve_plan(d, on_hand, bridge_buy_qty, bridge_week, alt_early, alt_lead)
+    if strategy not in STRATEGIES:
+        raise PlanningInputError(f"Unknown strategy '{strategy}'.")
+    solution, info = solve_plan(d, on_hand, bridge_buy_qty, bridge_week, alt_early, alt_lead, strategy)
     base = baseline_plan(d, on_hand)
     supply = on_hand + bridge_buy_qty
     std = index.supplier_part.get(part_id)
@@ -430,7 +480,8 @@ def optimize_production(repo: Repository, integrations: Integrations, part_id: s
     rows.sort(key=lambda r: (not r.affected, r.product_id))
 
     return ProductionPlan(
-        plan_id=plan_id, event_id=event_id, label=label or ("With bridge buy" if bridge_buy_qty else "Optimized plan"),
+        plan_id=plan_id, event_id=event_id, strategy=strategy,
+        label=label or STRATEGIES[strategy].label + (" + bridge buy" if bridge_buy_qty else ""),
         weeks=[w.isoformat() for w in d.weeks],
         inputs=PlanInputs(part_id=part_id, alternative_part_id=alternative if d.alternative_week else None,
                           bridge_buy_qty=bridge_buy_qty,
@@ -442,3 +493,56 @@ def optimize_production(repo: Repository, integrations: Integrations, part_id: s
         line_loads=_line_loads(d, solution), baseline_line_loads=_line_loads(d, _as_scheduled(d)), lines=d.line_names,
         changes=_changes(d, solution, alternative if d.alternative_week else None, bridge_buy_qty,
                          d.weeks[bridge_week] if bridge_week is not None else None))
+
+
+# -- strategies -------------------------------------------------------------
+
+BRIDGE_LOT = 500
+SERVICE_LATE_TOLERANCE = 0.001  # SERVICE stops adding broker lots once late unit-weeks <= 0.1% of demand
+
+
+def _service_plan(repo: Repository, integrations: Integrations, part_id: str, alternative: str | None,
+                  bridge_buy_qty: int) -> ProductionPlan:
+    """SERVICE: the smallest bridge buy (from the chosen quantity up, in broker lots) that clears
+    the lateness, within broker stock."""
+    broker = [o for o in integrations.catalog.offers(part_id) if o.channel == "BROKER"]
+    stock = broker[0].stock if broker else bridge_buy_qty
+    qty = bridge_buy_qty
+    best = optimize_production(repo, integrations, part_id, alternative, qty, strategy="SERVICE")
+    while broker and best.optimized.late_unit_weeks > SERVICE_LATE_TOLERANCE * best.optimized.demand_units:
+        qty = (qty // BRIDGE_LOT + 1) * BRIDGE_LOT
+        if qty > stock:
+            break
+        nxt = optimize_production(repo, integrations, part_id, alternative, qty, strategy="SERVICE")
+        if nxt.optimized.late_unit_weeks < best.optimized.late_unit_weeks:
+            best = nxt
+    return best
+
+
+def strategy_plans(repo: Repository, integrations: Integrations, part_id: str, alternative: str | None,
+                   bridge_buy_qty: int) -> list[ProductionPlan]:
+    """The three strategies, solved in parallel (each solve is single-threaded and deterministic).
+    Plan ids are left as "PLAN"; the caller assigns them."""
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        jobs = [pool.submit(optimize_production, repo, integrations, part_id, alternative, bridge_buy_qty,
+                            strategy="MARGIN"),
+                pool.submit(_service_plan, repo, integrations, part_id, alternative, bridge_buy_qty),
+                pool.submit(optimize_production, repo, integrations, part_id, alternative, bridge_buy_qty,
+                            strategy="STABILITY")]
+        return [j.result() for j in jobs]
+
+
+def strategy_row(plan: ProductionPlan) -> dict:
+    """One compact comparison row (what the planner agent sees)."""
+    o = plan.optimized
+    return {"strategy": plan.strategy, "label": STRATEGIES[plan.strategy].label, "plan_id": plan.plan_id,
+            "bridge_buy_qty": plan.inputs.bridge_buy_qty, "affected_fill_rate": o.affected_fill_rate,
+            "strategic_fill_rate": o.strategic_fill_rate, "gross_margin": o.gross_margin,
+            "late_unit_weeks": o.late_unit_weeks, "units_moved": o.units_moved,
+            "work_orders_changed": o.work_orders_changed, "unmet_units": o.unmet_units}
+
+
+def deterministic_strategy(plans: list[ProductionPlan]) -> ProductionPlan:
+    """Best affected fill rate; ties broken by gross margin, then by fewest units moved."""
+    return min(plans, key=lambda p: (-p.optimized.affected_fill_rate, -p.optimized.gross_margin,
+                                     p.optimized.units_moved))

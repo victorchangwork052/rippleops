@@ -109,6 +109,7 @@ TOOL_SOURCES: dict[str, tuple[str, SourceKind]] = {
     "get_bridge_supply_options": ("Broker stock (distributor catalog)", "CALCULATED"),
     "optimize_production_plan": ("OR-Tools CP-SAT", "CALCULATED"),
     "get_production_plan": ("OR-Tools CP-SAT", "CALCULATED"),
+    "compare_production_strategies": ("OR-Tools CP-SAT", "CALCULATED"),
     "propose_production_plan": ("OR-Tools CP-SAT", "CALCULATED"),
     "recommend_last_time_buy": ("Last-time-buy calculator", "CALCULATED"),
     "choose_last_time_buy": ("Last-time-buy calculator", "CALCULATED"),

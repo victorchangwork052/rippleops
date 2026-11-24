@@ -10,10 +10,12 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.agents import workflow
+from app.ai.grounding import collect_sources, number_references
 from app.api.deps import UserFacingError, repo, settings, store
 from app.config import Settings
 from app.db.repository import Repository
 from app.models.actions import ActionUpdate
+from app.models.grounding import NumberReference
 from app.models.planning import DemandForecast, LastTimeBuy, MaterialPlan, PlanDecision, ProductionPlan
 from app.models.sourcing import SourcingResult, SupplierAssessment
 from app.models.workflow import AgentNode, MarketSignals, WorkflowRequest, WorkflowRun
@@ -59,6 +61,8 @@ class PlanningView(BaseModel):
     forecast: DemandForecast
     materials: MaterialPlan
     plans: list[ProductionPlan]
+    strategies: list[ProductionPlan]  # Protect margin, Protect delivery, Minimal disruption
+    recommendation_references: list[NumberReference]  # figures in the recommended plan's rationale
     proposed_plan_id: str | None
     ltb: LastTimeBuy
 
@@ -68,11 +72,18 @@ class OptimizeRequest(BaseModel):
 
 
 def _planning_view(ctx: EventContext) -> PlanningView:
-    if not ctx.store.event_plans(ctx.event_id):
-        ctx.optimize(0)
+    strategies = ctx.ensure_strategies()
+    rec = next((p for p in strategies if p.recommended), None)
+    refs: list[NumberReference] = []
+    if rec and rec.recommendation_rationale:
+        ordered = [rec] + [p for p in strategies if p is not rec]  # the recommended plan's own figures first
+        refs = number_references(rec.recommendation_rationale,
+                                 [collect_sources(p.model_dump(mode="json"), "compare_production_strategies")
+                                  for p in ordered])
     proposed = ctx.proposed_plan()
     return PlanningView(forecast=ctx.forecast(), materials=ctx.materials(),
                         plans=sorted(ctx.store.event_plans(ctx.event_id), key=lambda p: p.plan_id),
+                        strategies=strategies, recommendation_references=refs,
                         proposed_plan_id=proposed.plan_id if proposed else None, ltb=ctx.ltb())
 
 
@@ -100,12 +111,24 @@ def propose(plan_id: str, st: DemoStore = Depends(store), rp: Repository = Depen
 
 @router.post("/planning/plans/{plan_id}/decision", response_model=ProductionPlan)
 def decide(plan_id: str, body: PlanDecision, st: DemoStore = Depends(store)):
-    """Human-in-the-loop: the Operations Manager approves or rejects a proposed plan."""
+    """Human-in-the-loop: the Operations Manager approves or rejects a proposed plan. A strategy
+    plan other than the recommended one may be approved directly, with a one-line reason."""
     plan = st.get_production_plan(plan_id)
-    if plan.status not in ("PROPOSED", "APPROVED", "REJECTED"):
+    compared = st.strategy_sets.get(plan.event_id or "", (0, []))[1]
+    overrides = body.decision == "APPROVED" and plan_id in compared and not plan.recommended
+    reason = (body.reason or "").strip()
+    if overrides and not reason:
+        raise UserFacingError("Give a one-line reason for approving a plan that was not recommended.",
+                              code="reason_required")
+    if plan.status not in ("PROPOSED", "APPROVED", "REJECTED") and not overrides:
         raise UserFacingError("Only a proposed plan can be approved or rejected.", code="not_proposed")
+    if body.decision == "APPROVED":
+        for other in st.event_plans(plan.event_id or ""):
+            if other.plan_id != plan_id and other.status in ("PROPOSED", "APPROVED"):
+                st.set_plan_status(other.plan_id, status="DRAFT")
     plan = st.set_plan_status(plan_id, status=body.decision, decided_by=body.decided_by,
-                              decided_at=datetime.now(UTC).isoformat(timespec="seconds"))
+                              decided_at=datetime.now(UTC).isoformat(timespec="seconds"),
+                              decision_reason=reason or None)
     if body.decision == "APPROVED" and plan.event_id in st.action_plans:
         for action in st.action_plans[plan.event_id].actions:
             if action.rule == "approve_replan":

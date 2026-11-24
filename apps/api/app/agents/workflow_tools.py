@@ -13,6 +13,7 @@ import math
 from collections.abc import Callable
 from typing import Any
 
+from app.services import planning
 from app.services.response import EventContext
 
 BRIDGE_LOT = 500  # broker quantities are rounded up to this lot size
@@ -196,14 +197,34 @@ class WorkflowTools:
                             f"margin {_usd(o.gross_margin)}")
         return view
 
-    def propose_production_plan(self, plan_id: str, rationale: str) -> dict:
-        """Submit one optimized plan for human approval by the Operations Manager.
+    def compare_production_strategies(self, bridge_buy_qty: int = 0) -> dict:
+        """Solve three production strategies with the OR-Tools optimizer and return one row each:
+        MARGIN (protect margin), SERVICE (protect delivery: heavier lateness penalty, and the broker
+        lots needed to clear lateness) and STABILITY (minimal disruption: penalizes every unit moved
+        off its scheduled week or line).
 
         Args:
-            plan_id: the plan to propose, as returned by optimize_production_plan.
-            rationale: one or two sentences on why this plan is preferred.
+            bridge_buy_qty: the bridge-buy quantity you chose with optimize_production_plan (0 for none).
         """
-        plan = self.ctx.propose(plan_id.strip(), rationale.strip())
+        plans = self.ctx.compare_strategies(max(0, int(bridge_buy_qty)))
+        base = plans[0].baseline
+        pick = planning.deterministic_strategy(plans)
+        return {"current_schedule": {"affected_fill_rate": base.affected_fill_rate, "gross_margin": base.gross_margin,
+                                     "late_unit_weeks": base.late_unit_weeks, "units_moved": base.units_moved},
+                "strategies": [planning.strategy_row(p) for p in plans],
+                "best_fill_rate_plan_id": pick.plan_id,
+                "headline": " · ".join(f"{planning.STRATEGIES[p.strategy].label} fill "
+                                       f"{_pct(p.optimized.affected_fill_rate)}" for p in plans)}
+
+    def propose_production_plan(self, plan_id: str, rationale: str) -> dict:
+        """Submit one plan for human approval by the Operations Manager. After
+        compare_production_strategies, this is the strategy you recommend.
+
+        Args:
+            plan_id: the plan to propose, as returned by compare_production_strategies.
+            rationale: one or two sentences on why this strategy is preferred over the other two.
+        """
+        plan = self.ctx.propose(plan_id.strip(), rationale.strip(), recommend=True)
         return {"plan_id": plan.plan_id, "status": plan.status, "awaiting": "Operations Manager approval",
                 "headline": f"{plan.plan_id} proposed for approval"}
 
@@ -248,7 +269,8 @@ class WorkflowTools:
         return {name: getattr(self, name) for name in (
             "analyze_change_impact", "find_sourcing_options", "get_supplier_performance", "screen_suppliers",
             "search_supplier_news", "score_suppliers", "forecast_demand", "calculate_material_requirements",
-            "get_bridge_supply_options", "optimize_production_plan", "propose_production_plan",
+            "get_bridge_supply_options", "optimize_production_plan", "compare_production_strategies",
+            "propose_production_plan",
             "recommend_last_time_buy", "choose_last_time_buy", "generate_action_plan")}
 
 
@@ -273,6 +295,19 @@ def choose_plan(call: Callable[..., dict]) -> tuple[str, str]:
         return bridged["plan_id"], (f"A {bridged['bridge_buy_qty']:,}-unit bridge buy closes the remaining gap and "
                                     "earns more margin than it costs in broker premium.")
     return base["plan_id"], "The bridge buy does not pay back its broker premium, so the plan without it is preferred."
+
+
+def choose_strategy(call: Callable[..., dict], bridge_buy_qty: int) -> tuple[str, str]:
+    """The deterministic strategy pick: best affected fill rate, then margin, then fewest units moved."""
+    result = call("compare_production_strategies", bridge_buy_qty=bridge_buy_qty)
+    rows = result["strategies"]
+    pick = next(r for r in rows if r["plan_id"] == result["best_fill_rate_plan_id"])
+    tie = sum(r["affected_fill_rate"] == pick["affected_fill_rate"] for r in rows) > 1
+    bridge = f" and a {pick['bridge_buy_qty']:,}-unit bridge buy" if pick["bridge_buy_qty"] else ""
+    why = (f"{pick['label']} has the best affected fill rate ({_pct(pick['affected_fill_rate'])})"
+           + (", winning the tie on margin and units moved" if tie else "")
+           + f", with {_usd(pick['gross_margin'])} gross margin, {pick['units_moved']:,.0f} units moved{bridge}.")
+    return pick["plan_id"], why
 
 
 def _ltb_sentence(ctx: EventContext) -> str:
@@ -353,9 +388,11 @@ def deterministic_finding(agent: str, ctx: EventContext) -> str:
             return "No production plan was proposed."
         o, b = plan.optimized, plan.baseline
         bridge = (f" with a {plan.inputs.bridge_buy_qty:,}-unit bridge buy" if plan.inputs.bridge_buy_qty else "")
-        return (f"Proposed {plan.plan_id}{bridge}: OR-Tools fills {_pct(o.affected_fill_rate)} of affected-product "
-                f"demand versus {_pct(b.affected_fill_rate)} in the current schedule, at {_usd(o.gross_margin)} "
-                f"gross margin versus {_usd(b.gross_margin)}. It awaits Operations Manager approval."
+        label = planning.STRATEGIES[plan.strategy].label
+        return (f"Proposed {plan.plan_id} ({label}){bridge}: OR-Tools fills {_pct(o.affected_fill_rate)} of "
+                f"affected-product demand versus {_pct(b.affected_fill_rate)} in the current schedule, at "
+                f"{_usd(o.gross_margin)} gross margin versus {_usd(b.gross_margin)}. It awaits Operations Manager "
+                "approval."
                 + _ltb_sentence(ctx))
     if agent == "response_coordinator":
         plan = st.action_plans.get(eid) or ctx.action_plan()
