@@ -11,13 +11,13 @@ import {
   RotateCcw,
   Scale,
   SlidersHorizontal,
-  Waves,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
+import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui";
 import { Assistant } from "@/features/assistant/assistant";
 import { api, errorMessage } from "@/lib/api";
@@ -64,9 +64,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="flex min-h-screen">
       <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-border bg-surface md:flex">
         <Link href="/" className="flex items-center gap-2.5 px-5 py-5">
-          <span className="grid size-8 place-items-center rounded-lg bg-primary text-white">
-            <Waves className="size-[18px]" aria-hidden />
-          </span>
+          <Logo className="size-8" />
           <span className="text-[17px] font-semibold tracking-tight">RippleOps</span>
         </Link>
         <nav aria-label="Primary" className="flex-1 space-y-0.5 px-3">
@@ -103,7 +101,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* Compact navigation for tablet widths */}
         <header className="flex items-center gap-2 overflow-x-auto border-b border-border bg-surface px-4 py-2 md:hidden">
           <span className="mr-2 flex items-center gap-2 font-semibold">
-            <Waves className="size-5 text-primary" aria-hidden /> RippleOps
+            <Logo className="size-5" /> RippleOps
           </span>
           {NAV.map((item) => (
             <Link
