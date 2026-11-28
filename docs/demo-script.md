@@ -2,19 +2,35 @@
 
 ## Before recording
 
-1. Start the API with `DEMO_GUARDRAIL_TEST=true`, so the guardrail has one wrong
-   figure to catch. It is off by default.
-2. Select **Reset Demo** in the sidebar, then load the MCU-X100 notice and run the
+1. Open the deployed web app and sign in with the team password (`APP_PASSWORD`).
+   This opens the **team** workspace. Judges sign in with `0000` and get the
+   separate **judge** workspace, so their resets and runs never touch yours.
+2. The deployed API already runs with `DEMO_GUARDRAIL_TEST=true`, so the
+   guardrail has one wrong figure to catch. For a local run, start the API with
+   it; it is off by default.
+3. Select **Reset Demo** in the sidebar, then load the MCU-X100 notice and run the
    workflow once on **Agent Activity**. A full Gemini run takes about 3 minutes,
-   so run it before recording and show the finished results.
-3. Check the recommended strategy on **Production Plan**. The figures below are
+   so run it before recording and show the finished results. The results are
+   saved in Firestore and survive API restarts and redeploys, so you can prepare
+   the day before; check them again on the morning of the finale.
+4. Check the recommended strategy on **Production Plan**. The figures below are
    for the Cloud Run deployment (BigQuery data, TimesFM forecast) and come from
    the calculated run (no Gemini). A local run on macOS gives slightly different
    plan and last-time-buy figures, because the solver's near-optimal stopping
    point depends on the platform and the local forecast method differs. With
    Gemini, the Production Planner may pick a different strategy and the market
    findings may change, so read those figures from the screen.
-4. Go back to the Overview at 1280 px wide (projector size).
+5. Go back to the Overview at 1280 px wide (projector size).
+
+## At the jury table
+
+- Present from your own laptop, signed in to the **team** workspace with the
+  prepared run.
+- If a judge wants to try it, give them the password `0000`. The judge workspace
+  starts empty: **Analyze a Change → Use Demo Notice → Analyze Impact**, then run
+  the agents on **Agent Activity** (about 3 minutes).
+- To clear the judge workspace between judges, sign in with `0000` and select
+  **Reset Demo**. Your team workspace is not affected.
 
 ## Script
 
