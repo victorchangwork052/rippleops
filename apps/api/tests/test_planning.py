@@ -80,3 +80,22 @@ def test_plan_is_deterministic(seed_repo, plans):
 def test_bridge_cannot_exceed_broker_stock(seed_repo):
     with pytest.raises(PlanningInputError):
         optimize_production(seed_repo, get_integrations(), "MCU-X100", "MCU-X200", 50_000)
+
+
+def test_optimize_headline_reports_affected_fill_rate():
+    from fastapi.testclient import TestClient
+
+    from app.agents.workflow_tools import WorkflowTools
+    from app.api import deps
+    from app.main import app
+    from app.services.response import EventContext
+
+    c = TestClient(app)
+    c.post("/api/demo/reset")
+    eid = c.post("/api/demo/load").json()["event"]["event_id"]
+    st = deps.store()
+    ctx = EventContext(deps.repo(), st, deps.settings(), st.get_event(eid))
+    view = WorkflowTools(ctx).optimize_production_plan()
+    plan = ctx.store.event_plans(eid)[-1]
+    want = f"affected fill {plan.optimized.affected_fill_rate * 100:.1f}%"
+    assert want in view["headline"], view["headline"]

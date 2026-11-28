@@ -12,6 +12,7 @@ from app.models.actions import Action, ActionPlan, ActionsSummary, ActionUpdate,
 from app.models.scenario import ScenarioRequest
 from app.observability import Timer
 from app.services.actions import build_plan
+from app.services.response import proposed_plan
 from app.services.scenario import run_scenario
 from app.services.store import DemoStore
 
@@ -35,8 +36,11 @@ def generate_actions(body: GenerateActionsRequest, st: DemoStore = Depends(store
                                   margin_threshold=session.analysis.summary.margin_threshold)
             scenario = run_scenario(rp, session.analysis.component.part_id, req, cfg.demand_horizon_months)
             st.save_scenario(scenario)
+    # Same inputs as the response coordinator's generate_action_plan tool, so a regenerated plan
+    # keeps the last-time buy, sourcing and Operations actions from the agent run.
     with Timer("tool", tool="generate_action_plan", scenario_id=scenario.scenario_id):
-        plan = build_plan(session.event, session.analysis, scenario)
+        plan = build_plan(session.event, session.analysis, scenario, st.assessments.get(body.event_id),
+                          proposed_plan(st, body.event_id), ltb=st.ltb.get(body.event_id))
     st.save_plan(plan)
     return plan
 

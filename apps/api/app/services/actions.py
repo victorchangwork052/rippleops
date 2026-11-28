@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from datetime import UTC, date, datetime, timedelta
 
 from app.ai import prompts
@@ -50,6 +51,13 @@ def _d(x: date | None) -> str:
 
 def _usd(x: float) -> str:
     return f"${x:,.0f}" if abs(x) >= 1000 else f"${x:,.2f}"
+
+
+def _money(x: float) -> str:
+    """Compact money for summaries: $4.2M, $310K, $950."""
+    if abs(x) >= 1_000_000:
+        return f"${x / 1_000_000:.1f}M"
+    return f"${x / 1_000:.0f}K" if abs(x) >= 10_000 else _usd(x)
 
 
 def _list(ids: list[str], limit: int = 5) -> str:
@@ -268,16 +276,47 @@ def deterministic_summary(analysis: ImpactAnalysis, scenario: ScenarioResult) ->
             f"below the {_pct0(scenario.inputs.margin_threshold)} target margin.")
 
 
+def summary_facts(analysis: ImpactAnalysis, scenario: ScenarioResult) -> dict[str, str]:
+    """The situation as display-ready strings, so a rewrite copies "$4.2M" and "20%", not 4200147.0 and 0.2."""
+    s, sc = analysis.summary, scenario.summary
+    return {
+        "Component": analysis.component.part_id,
+        "Affected products": f"{s.affected_product_count} products in {s.product_family_count} families",
+        "Revenue exposure": f"{_money(s.revenue_exposure)} over the next {s.horizon_months} months",
+        "Inventory coverage": f"{int(s.inventory_coverage_days)} days",
+        "Products without an approved alternative": str(s.products_without_approved_alternative),
+        "Target margin": _pct0(scenario.inputs.margin_threshold),
+        "Scenario": scenario.name,
+        "Products below target margin in the scenario": str(sc.products_below_margin_threshold),
+        "Revenue at risk in the scenario": _money(sc.revenue_at_risk),
+        "Gross profit impact in the scenario": _money(sc.gross_profit_impact),
+    }
+
+
+# Raw machine values a rewrite must not show: 4200147.0, 4200147 (five or more digits without
+# thousands separators), a bare fraction such as 0.2, or a horizon without its unit ("a 6 horizon").
+_UNFORMATTED = re.compile(
+    r"(?<![\w$.,-])\d{4,}\.\d+"
+    r"|(?<![\w$.,-])\d{5,}\b"
+    r"|(?<![\w$.,-])0\.\d+(?!\d|\s*(?:%|pts?\b|percentage))"
+    r"|\b\d+[- ]horizon\b")
+
+
+def unformatted_numbers(text: str) -> list[str]:
+    return [m.group(0) for m in _UNFORMATTED.finditer(text)]
+
+
 def build_plan(event: ChangeEventOut, analysis: ImpactAnalysis, scenario: ScenarioResult,
                assessment: SupplierAssessment | None = None, plan: ProductionPlan | None = None,
                rewrite: bool = True, ltb: LastTimeBuy | None = None) -> ActionPlan:
     actions = candidate_actions(event, analysis, scenario, assessment, plan, ltb)
     summary = deterministic_summary(analysis, scenario)
-    facts = {"analysis_summary": analysis.summary.model_dump(), "scenario": scenario.name,
-             "scenario_summary": scenario.summary.model_dump(),
+    facts = {"situation": summary_facts(analysis, scenario),
              "candidates": [a.model_dump(include={"action_id", "department", "priority", "title", "reason", "facts"})
                             for a in actions]}
-    pool = collect_numbers(facts) | collect_numbers([a.reason for a in actions])
+    # The raw values stay in the pool, so a rounded figure ($4.2M) still traces back to them.
+    pool = (collect_numbers(facts) | collect_numbers([a.reason for a in actions])
+            | collect_numbers(analysis.summary) | collect_numbers(scenario.summary))
     method, model = "deterministic", None
     settings = get_settings()
     if rewrite and settings.gemini_configured:
@@ -292,7 +331,7 @@ def build_plan(event: ChangeEventOut, analysis: ImpactAnalysis, scenario: Scenar
                 if r and not unverified_numbers(r.title + " " + r.reason, pool):
                     actions[i] = a.model_copy(update={"title": r.title.strip(), "reason": r.reason.strip()})
                     accepted += 1
-            if not unverified_numbers(result.summary, pool):
+            if not unverified_numbers(result.summary, pool) and not unformatted_numbers(result.summary):
                 summary = result.summary.strip()
             if accepted:
                 method, model = "gemini", settings.gemini_model

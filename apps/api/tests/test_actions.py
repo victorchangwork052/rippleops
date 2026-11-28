@@ -84,3 +84,65 @@ def test_grounded_gemini_rewrite_is_accepted(ctx, monkeypatch):
     assert plan["method"] == "gemini"
     assert plan["actions"][0]["title"] == "Lock in last-time-buy volume"
     assert plan["summary"] == "MCU-X100 affects 12 products."
+
+
+def _fake_gemini(monkeypatch, summary):
+    monkeypatch.setattr(actions_service, "generate_structured",
+                        lambda system, contents, schema, **_: PlanRewrite(summary=summary, actions=[]))
+    monkeypatch.setattr(actions_service, "get_settings", lambda: type("S", (), {
+        "gemini_configured": True, "gemini_model": "test-model"})())
+
+
+@pytest.mark.parametrize("summary", [
+    "MCU-X100 puts 4200147.0 of revenue at risk.",
+    "MCU-X100 affects 12 products over a 6 horizon.",
+    "Five products fall below the 0.2 threshold.",
+])
+def test_unformatted_gemini_summary_falls_back(ctx, monkeypatch, summary):
+    c, event_id, _ = ctx
+    _fake_gemini(monkeypatch, summary)
+    plan = c.post("/api/actions/generate", json={"event_id": event_id}).json()
+    assert plan["summary"] != summary
+    assert plan["summary"].startswith("MCU-X100 affects 12 products and $")
+
+
+def test_formatted_gemini_summary_is_accepted(ctx, monkeypatch):
+    c, event_id, _ = ctx
+    summary = "MCU-X100 puts $4.2M of revenue at risk over 6 months; 5 products fall below the 20% target."
+    _fake_gemini(monkeypatch, summary)
+    plan = c.post("/api/actions/generate", json={"event_id": event_id}).json()
+    assert plan["summary"] == summary
+
+
+def test_gemini_sees_formatted_facts(ctx, monkeypatch):
+    c, event_id, _ = ctx
+    seen = []
+
+    def fake_generate(system, contents, schema, **_):
+        seen.append(contents[0])
+        return PlanRewrite(summary="", actions=[])
+
+    monkeypatch.setattr(actions_service, "generate_structured", fake_generate)
+    monkeypatch.setattr(actions_service, "get_settings", lambda: type("S", (), {
+        "gemini_configured": True, "gemini_model": "test-model"})())
+    c.post("/api/actions/generate", json={"event_id": event_id})
+    facts = seen[0]
+    assert "$4.2M over the next 6 months" in facts and '"Target margin": "20%"' in facts
+    assert "4200147" not in facts and "margin_threshold" not in facts
+
+
+def test_regenerate_keeps_agent_run_actions():
+    c = TestClient(app)
+    c.post("/api/demo/reset")
+    body = {"event_type": "COMPONENT_EOL", "part_id": "MCU-X100", "recommended_alternative_part_id": "MCU-X200",
+            "source": "demo"}
+    eid = c.post("/api/events", json=body).json()["event_id"]
+    with c.stream("POST", "/api/workflow/run", json={"event_id": eid}) as r:
+        for _ in r.iter_lines():
+            pass
+    before = c.get(f"/api/actions?event_id={eid}").json()["actions"]
+    after = c.post("/api/actions/generate", json={"event_id": eid}).json()["actions"]
+    assert [(a["rule"], a["title"]) for a in after] == [(a["rule"], a["title"]) for a in before]
+    rules = {a["rule"]: a for a in after}
+    assert rules["ltb_allocation"]["title"].startswith("Place a last-time buy of ")
+    assert "approve_replan" in rules and "Operations" in {a["department"] for a in after}

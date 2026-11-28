@@ -193,8 +193,9 @@ class WorkflowTools:
         view["component_shortfall_units"] = need
         view["suggested_bridge_qty"] = int(math.ceil(need / BRIDGE_LOT) * BRIDGE_LOT) if need else 0
         o = plan.optimized
-        view["headline"] = (f"{plan.plan_id}: fill {_pct(o.fill_rate)} (current {_pct(plan.baseline.fill_rate)}), "
-                            f"margin {_usd(o.gross_margin)}")
+        # Affected-product fill, the figure the Production Plan cards show.
+        view["headline"] = (f"{plan.plan_id}: affected fill {_pct(o.affected_fill_rate)} "
+                            f"(current {_pct(plan.baseline.affected_fill_rate)}), margin {_usd(o.gross_margin)}")
         return view
 
     def compare_production_strategies(self, bridge_buy_qty: int = 0) -> dict:

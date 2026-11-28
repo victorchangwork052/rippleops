@@ -31,6 +31,16 @@ def _money(x: float) -> str:
     return f"${x / 1_000_000:.2f}M" if abs(x) >= 1_000_000 else f"${x:,.0f}"
 
 
+def proposed_plan(store: DemoStore, event_id: str) -> ProductionPlan | None:
+    """The event's approved production plan, else the latest proposed one."""
+    plans = store.event_plans(event_id)
+    for status in ("APPROVED", "PROPOSED"):
+        match = [p for p in plans if p.status == status]
+        if match:
+            return match[-1]
+    return None
+
+
 def strategy_rationale(pick: ProductionPlan, plans: list[ProductionPlan]) -> str:
     """The calculated rationale for the deterministic pick (no Gemini)."""
     o = pick.optimized
@@ -201,12 +211,7 @@ class EventContext:
         return self.store.set_plan_status(plan_id, **update)
 
     def proposed_plan(self) -> ProductionPlan | None:
-        plans = self.store.event_plans(self.event_id)
-        for status in ("APPROVED", "PROPOSED"):
-            match = [p for p in plans if p.status == status]
-            if match:
-                return match[-1]
-        return None
+        return proposed_plan(self.store, self.event_id)
 
     def ltb(self) -> LastTimeBuy:
         """Last-time-buy options; the deterministic recommendation until an agent chooses one."""
