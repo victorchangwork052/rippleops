@@ -60,6 +60,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
   }
 
+  // The sign-in page stands alone, without navigation or the assistant.
+  if (pathname === "/login") return <>{children}</>;
+
   return (
     <div className="flex min-h-screen">
       <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-border bg-surface md:flex">

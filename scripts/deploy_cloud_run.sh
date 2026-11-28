@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Deploy RippleOps to Cloud Run (API + web) using Cloud Build from source.
 #
-#   PROJECT=my-project REGION=us-central1 scripts/deploy_cloud_run.sh
+#   PROJECT=my-project REGION=us-central1 APP_PASSWORD=... scripts/deploy_cloud_run.sh
+#
+# APP_PASSWORD (optional) puts the web app behind a sign-in page with that one password.
 #
 # Prerequisites: gcloud authenticated with rights to enable services, create a
 # service account and deploy Cloud Run; BigQuery seeded with
@@ -38,7 +40,7 @@ API_URL="$(gcloud run services describe rippleops-api --project "$PROJECT" --reg
 
 echo "==> Deploying web"
 gcloud run deploy rippleops-web --quiet --project "$PROJECT" --region "$REGION" --source "$ROOT/apps/web" \
-  --allow-unauthenticated --set-env-vars "API_BASE_URL=${API_URL}"
+  --allow-unauthenticated --set-env-vars "API_BASE_URL=${API_URL}${APP_PASSWORD:+,APP_PASSWORD=${APP_PASSWORD}}"
 WEB_URL="$(gcloud run services describe rippleops-web --project "$PROJECT" --region "$REGION" --format 'value(status.url)')"
 
 # Browsers only call the web service; restrict API CORS to it.

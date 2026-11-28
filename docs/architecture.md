@@ -85,6 +85,11 @@ all requests share that state. Business data lives in BigQuery.
 Next.js App Router with client pages that call the same-origin `/api/*` proxy
 (`app/api/[...path]/route.ts`), which forwards to `API_BASE_URL` at request time.
 
+When `APP_PASSWORD` is set on the web service, `proxy.ts` sends every page to `/login` and answers
+`/api/*` with 401 until the visitor signs in with that password. The session cookie is httpOnly and
+holds a hash of the password, not the password. Without `APP_PASSWORD` (local development) every page
+is open.
+
 | Route | Screen |
 |---|---|
 | `/` | Overview: exposure KPIs, active events, recent analysis |
