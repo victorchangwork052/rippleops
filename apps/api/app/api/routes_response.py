@@ -22,7 +22,8 @@ from app.models.workflow import AgentNode, MarketSignals, WorkflowRequest, Workf
 from app.services import market
 from app.services.planning import PlanningInputError
 from app.services.response import EventContext
-from app.services.store import DemoStore
+from app.services.state_store import save_workspace
+from app.services.store import DemoStore, current_workspace
 
 router = APIRouter(prefix="/api")
 
@@ -162,6 +163,9 @@ async def run_workflow(body: WorkflowRequest, st: DemoStore = Depends(store), rp
     run = workflow.new_run(ctx)
     queue: asyncio.Queue = asyncio.Queue()
     task = asyncio.create_task(workflow.execute(ctx, run, queue))
+    # If the client disconnects, the run still finishes; save its result then.
+    workspace = current_workspace()
+    task.add_done_callback(lambda _: asyncio.get_running_loop().run_in_executor(None, save_workspace, workspace))
 
     async def stream():
         yield f"event: run\ndata: {run.model_dump_json(include={'run_id', 'event_id', 'mode', 'model', 'tree'})}\n\n"

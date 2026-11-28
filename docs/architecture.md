@@ -14,6 +14,7 @@ Browser ── Next.js web (Cloud Run) ── /api/* proxy ──▶ FastAPI + A
                                                   Mock third-party connectors
                                                   catalog · sanctions · news
                   Google Search grounding (market intelligence: component, commodity, freight)
+                  Firestore (demo state per workspace: events, agent runs, plans, approvals)
 ```
 
 ## Backend (`apps/api/app`)
@@ -41,6 +42,8 @@ Browser ── Next.js web (Cloud Run) ── /api/* proxy ──▶ FastAPI + A
 | `services/market.py` | Search topics from the event, cited findings from Google Search grounding metadata, cached fallback. |
 | `services/planning.py` | Weekly material requirements; OR-Tools CP-SAT re-plan (lines × weeks × alternative part) vs. the current schedule. Three strategies, solved in parallel: `MARGIN` (the original objective), `SERVICE` (lateness penalty ×4, plus the smallest extra broker lots that bring late unit-weeks under 0.1% of demand, because in this data delivery is limited by component supply, not by the objective weights), `STABILITY` (penalty of 50% of the selling price per unit built off its scheduled week or line). KPIs add `units_moved` and `work_orders_changed`. Deterministic pick: best affected fill rate, then margin, then fewest units moved. |
 | `services/ltb.py` | Last-time-buy options: Σ demand until each product switches (approved alternative: now) or ends production (`product_lifecycle`) × usage − on-hand, rounded up to the supplier lot size; low / base / high from the forecast interval; write-off vs. lost-margin risk; deterministic pick = lowest combined risk. |
+| `services/state_store.py` | Demo state backend: in memory, or written through to Firestore per workspace (only changed items; deletes after a reset); loads a workspace back after a restart. |
+| `api/workspace.py` | Middleware: the request's workspace (`X-RippleOps-Workspace`), the `API_SHARED_KEY` check, and saving changed state after each request. |
 | `services/response.py` | `EventContext`: computes and caches every artifact once, for both pages and agents. |
 | `models/grounding.py` | `NumberReference` / `SourceRef` attached to findings, explanations and assistant answers. |
 | `agents/workflow.py` | ADK multi-agent tree (Sequential / Parallel / LlmAgent), per-agent thinking levels, streaming callbacks, grounding callback with a guardrail log (`guardrail_events`, `figures_checked`, live `guardrail` steps, `DEMO_GUARDRAIL_TEST` switch), deterministic fallback. |
@@ -76,19 +79,38 @@ Product-level coverage adds that product's finished-goods stock.
 
 ### Demo state
 
-Events, analyses, scenarios and action plans live in process memory and are
-cleared by **Reset Demo**; the API is deployed with one Cloud Run instance so
-all requests share that state. Business data lives in BigQuery.
+Business data lives in BigQuery. Demo state (events, analyses, scenarios, action
+plans, sourcing and planning results, agent runs, plan approvals and their
+reasons) belongs to a workspace: the web app tells the API which one with
+`X-RippleOps-Workspace` (`team` or `judge`, from the password used to sign in),
+and each workspace has its own `DemoStore`. **Reset Demo** clears only the
+current workspace.
+
+With `STATE_BACKEND=firestore` (`services/state_store.py`) every item is written
+through to Firestore as compressed JSON at `workspaces/{workspace}/state/{item}`.
+After each request only the items that changed are written, items removed by a
+reset are deleted, and a workspace is loaded back from Firestore on its first
+request after a restart or redeploy. Locally the backend is in memory.
+
+The API still runs as one Cloud Run instance, because each instance keeps an
+in-memory copy of the state and agent runs execute in-process. Scaling out
+means reading through Firestore on every request (or adding cache invalidation)
+and running workflows as jobs; the state layer is already the only place that
+needs to change.
+
+When `API_SHARED_KEY` is set, every `/api` request except `/api/health` must carry
+it in `X-RippleOps-Key`; only the web service has it.
 
 ## Frontend (`apps/web`)
 
 Next.js App Router with client pages that call the same-origin `/api/*` proxy
 (`app/api/[...path]/route.ts`), which forwards to `API_BASE_URL` at request time.
 
-When `APP_PASSWORD` is set on the web service, `proxy.ts` sends every page to `/login` and answers
-`/api/*` with 401 until the visitor signs in with that password. The session cookie is httpOnly and
-holds a hash of the password, not the password. Without `APP_PASSWORD` (local development) every page
-is open.
+When `APP_PASSWORD` or `JUDGE_PASSWORD` is set on the web service, `proxy.ts` sends every page to
+`/login` and answers `/api/*` with 401 until the visitor signs in. Each password opens its own
+workspace (`team` / `judge`); the `/api/*` proxy forwards it as `X-RippleOps-Workspace` together with
+`API_SHARED_KEY`. The session cookie is httpOnly and holds the workspace and a hash of its password,
+not the password. Without either password (local development) every page is open and uses `team`.
 
 | Route | Screen |
 |---|---|

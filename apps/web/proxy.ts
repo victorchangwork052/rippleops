@@ -1,9 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { AUTH_COOKIE, appPassword, isValidSession } from "@/lib/auth";
+import { AUTH_COOKIE, sessionWorkspace } from "@/lib/auth";
 
 export function proxy(request: NextRequest) {
-  if (!appPassword() || isValidSession(request.cookies.get(AUTH_COOKIE)?.value)) {
+  if (sessionWorkspace(request.cookies.get(AUTH_COOKIE)?.value)) {
     return NextResponse.next();
   }
   const { pathname, search } = request.nextUrl;

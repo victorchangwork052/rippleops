@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 
 from app.api import routes_actions, routes_ai, routes_core, routes_demo, routes_response
 from app.api.deps import UserFacingError
+from app.api.workspace import WorkspaceMiddleware
 from app.config import get_settings
 from app.observability import RequestContextMiddleware, configure_logging, request_id_var
 from app.services.bom import BomCycleError
@@ -25,6 +26,7 @@ app = FastAPI(title="RippleOps API", version="0.1.0")
 app.add_middleware(RequestContextMiddleware)
 app.add_middleware(CORSMiddleware, allow_origins=list(get_settings().cors_origins), allow_methods=["*"],
                    allow_headers=["*"])
+app.add_middleware(WorkspaceMiddleware)
 app.include_router(routes_core.router)
 app.include_router(routes_demo.router)
 app.include_router(routes_ai.router)

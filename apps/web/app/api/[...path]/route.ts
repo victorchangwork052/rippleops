@@ -2,6 +2,8 @@
 // time, so one container image works in every environment.
 import type { NextRequest } from "next/server";
 
+import { AUTH_COOKIE, DEFAULT_WORKSPACE, sessionWorkspace } from "@/lib/auth";
+
 export const dynamic = "force-dynamic";
 
 const API_BASE_URL = () => (process.env.API_BASE_URL ?? "http://localhost:8000").replace(/\/$/, "");
@@ -15,6 +17,9 @@ async function proxy(req: NextRequest, ctx: { params: Promise<{ path: string[] }
     const v = req.headers.get(h);
     if (v) headers.set(h, v);
   }
+  // proxy.ts has already checked the session; tell the API whose workspace this is.
+  headers.set("x-rippleops-workspace", sessionWorkspace(req.cookies.get(AUTH_COOKIE)?.value) ?? DEFAULT_WORKSPACE);
+  if (process.env.API_SHARED_KEY) headers.set("x-rippleops-key", process.env.API_SHARED_KEY);
   const hasBody = !["GET", "HEAD"].includes(req.method);
   try {
     const upstream = await fetch(url, {

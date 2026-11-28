@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Deploy RippleOps to Cloud Run (API + web) using Cloud Build from source.
 #
-#   PROJECT=my-project REGION=us-central1 APP_PASSWORD=... scripts/deploy_cloud_run.sh
+#   PROJECT=my-project REGION=us-central1 APP_PASSWORD=... JUDGE_PASSWORD=... scripts/deploy_cloud_run.sh
 #
-# APP_PASSWORD (optional) puts the web app behind a sign-in page with that one password.
+# APP_PASSWORD / JUDGE_PASSWORD (optional) put the web app behind a sign-in page; each
+# password opens its own workspace ("team" / "judge"). Demo state is kept in Firestore,
+# and a generated API_SHARED_KEY lets only the web service call the API.
 #
 # Prerequisites: gcloud authenticated with rights to enable services, create a
 # service account and deploy Cloud Run; BigQuery seeded with
@@ -21,26 +23,33 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 echo "==> Enabling services"
 gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
-  bigquery.googleapis.com aiplatform.googleapis.com --project "$PROJECT"
+  bigquery.googleapis.com aiplatform.googleapis.com firestore.googleapis.com --project "$PROJECT"
+
+echo "==> Firestore database for demo state"
+gcloud firestore databases describe --database "(default)" --project "$PROJECT" >/dev/null 2>&1 || \
+  gcloud firestore databases create --database "(default)" --location "$REGION" --type firestore-native \
+    --project "$PROJECT" --quiet
+API_SHARED_KEY="${API_SHARED_KEY:-$(openssl rand -hex 24)}"
 
 echo "==> Least-privilege service account for the API"
 gcloud iam service-accounts describe "$SA" --project "$PROJECT" >/dev/null 2>&1 || \
   gcloud iam service-accounts create "$SA_NAME" --project "$PROJECT" --display-name "RippleOps API"
-for role in roles/bigquery.jobUser roles/bigquery.dataViewer roles/aiplatform.user; do
+for role in roles/bigquery.jobUser roles/bigquery.dataViewer roles/aiplatform.user roles/datastore.user; do
   gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:${SA}" --role "$role" \
     --condition None --quiet >/dev/null
 done
 
 echo "==> Deploying API"
-# One instance keeps the in-process demo state (events, scenarios, actions) consistent.
+# State is written through to Firestore; one instance keeps the in-memory cache and running
+# agent workflows in one place.
 gcloud run deploy rippleops-api --quiet --project "$PROJECT" --region "$REGION" --source "$ROOT/apps/api" \
   --service-account "$SA" --allow-unauthenticated --min-instances 1 --max-instances 1 --memory 2Gi --timeout 600 \
-  --set-env-vars "APP_ENV=production,DATA_BACKEND=bigquery,GOOGLE_CLOUD_PROJECT=${PROJECT},GOOGLE_CLOUD_LOCATION=${REGION},BIGQUERY_DATASET=${DATASET},GEMINI_MODEL=${GEMINI_MODEL},GEMINI_LOCATION=${GEMINI_LOCATION},GOOGLE_GENAI_USE_VERTEXAI=true"
+  --set-env-vars "APP_ENV=production,DATA_BACKEND=bigquery,GOOGLE_CLOUD_PROJECT=${PROJECT},GOOGLE_CLOUD_LOCATION=${REGION},BIGQUERY_DATASET=${DATASET},GEMINI_MODEL=${GEMINI_MODEL},GEMINI_LOCATION=${GEMINI_LOCATION},GOOGLE_GENAI_USE_VERTEXAI=true,STATE_BACKEND=firestore,API_SHARED_KEY=${API_SHARED_KEY}"
 API_URL="$(gcloud run services describe rippleops-api --project "$PROJECT" --region "$REGION" --format 'value(status.url)')"
 
 echo "==> Deploying web"
 gcloud run deploy rippleops-web --quiet --project "$PROJECT" --region "$REGION" --source "$ROOT/apps/web" \
-  --allow-unauthenticated --set-env-vars "API_BASE_URL=${API_URL}${APP_PASSWORD:+,APP_PASSWORD=${APP_PASSWORD}}"
+  --allow-unauthenticated --set-env-vars "API_BASE_URL=${API_URL},API_SHARED_KEY=${API_SHARED_KEY}${APP_PASSWORD:+,APP_PASSWORD=${APP_PASSWORD}}${JUDGE_PASSWORD:+,JUDGE_PASSWORD=${JUDGE_PASSWORD}}"
 WEB_URL="$(gcloud run services describe rippleops-web --project "$PROJECT" --region "$REGION" --format 'value(status.url)')"
 
 # Browsers only call the web service; restrict API CORS to it.

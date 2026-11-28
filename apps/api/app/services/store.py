@@ -1,14 +1,18 @@
-"""Minimal in-process state for events, analyses, scenarios and actions.
+"""Demo state for events, analyses, scenarios, plans and agent runs, per workspace.
 
 The seeded business data lives in the repository (BigQuery or local seed).
-User-created demo state lives here and is cleared by "Reset Demo". Deploy the
-API with a single instance so every request sees the same state.
+User-created demo state lives here and is cleared by "Reset Demo". Each signed-in
+workspace (for example "team" and "judge") has its own DemoStore. The state is
+kept in memory and, with STATE_BACKEND=firestore, written through to Firestore
+(app/services/state_store.py) so it survives restarts and redeploys.
 """
 
 from __future__ import annotations
 
-import itertools
+import json
 import threading
+import zlib
+from contextvars import ContextVar
 from datetime import UTC, datetime
 
 from app.db.schema import ChangeEvent
@@ -20,6 +24,9 @@ from app.models.scenario import ScenarioResult
 from app.models.sourcing import SourcingResult, SupplierAssessment
 from app.models.workflow import WorkflowRun
 from app.services.index import DataIndex
+
+WORKSPACE_DEFAULT = "team"
+_workspace: ContextVar[str] = ContextVar("workspace", default=WORKSPACE_DEFAULT)
 
 
 class NotFoundError(KeyError):
@@ -50,7 +57,7 @@ class DemoStore:
             self.analyses: dict[str, ImpactAnalysis] = {}  # by event id (latest)
             self.scenarios: dict[str, ScenarioResult] = {}
             self.action_plans: dict[str, ActionPlan] = {}  # by event id (latest)
-            self._event_seq = itertools.count(2001)
+            self._event_seq = 2001
             # Sourcing and planning results, by event id (latest).
             self.sourcing: dict[str, SourcingResult] = {}
             self.assessments: dict[str, SupplierAssessment] = {}
@@ -61,8 +68,8 @@ class DemoStore:
             self.strategy_sets: dict[str, tuple[int, list[str]]] = {}
             self.workflow_runs: dict[str, WorkflowRun] = {}  # by event id (latest)
             self.ltb: dict[str, LastTimeBuy] = {}  # last-time-buy recommendation, by event id
-            self._plan_seq = itertools.count(1)
-            self._run_seq = itertools.count(1)
+            self._plan_seq = 1
+            self._run_seq = 1
             if index is not None:
                 for ev in index.snapshot.change_events:
                     self.events[ev.event_id] = self._from_seed(index, ev)
@@ -87,7 +94,8 @@ class DemoStore:
         supplier = index.suppliers.get(sp.supplier_id) if sp else None
         part_name = index.item_name(data.part_id)
         with self._lock:
-            event_id = f"EVT-{next(self._event_seq)}"
+            event_id = f"EVT-{self._event_seq}"
+            self._event_seq += 1
             summary = f"{supplier.supplier_name if supplier else data.supplier_name or 'Supplier'} notice for " \
                       f"{data.part_id} ({part_name})."
             if data.recommended_alternative_part_id:
@@ -185,11 +193,15 @@ class DemoStore:
 
     def next_plan_id(self, event_id: str | None) -> str:
         with self._lock:
-            return f"PLAN-{event_id or 'ADHOC'}-{next(self._plan_seq):02d}"
+            plan_id = f"PLAN-{event_id or 'ADHOC'}-{self._plan_seq:02d}"
+            self._plan_seq += 1
+            return plan_id
 
     def next_run_id(self) -> str:
         with self._lock:
-            return f"RUN-{next(self._run_seq):04d}"
+            run_id = f"RUN-{self._run_seq:04d}"
+            self._run_seq += 1
+            return run_id
 
     def save_production_plan(self, plan: ProductionPlan) -> None:
         with self._lock:
@@ -216,8 +228,62 @@ class DemoStore:
             return [a for plan in self.action_plans.values() for a in plan.actions]
 
 
-_store = DemoStore()
+    # -- persistence ---------------------------------------------------------
+
+    def dump(self) -> dict[str, bytes]:
+        """Every item as compressed JSON, keyed "<field>~<key>", plus a "meta" entry."""
+        with self._lock:
+            out = {f"{field}~{key}": zlib.compress(item.model_dump_json().encode())
+                   for field in PERSISTED for key, item in getattr(self, field).items()}
+            meta = {"event_seq": self._event_seq, "plan_seq": self._plan_seq, "run_seq": self._run_seq,
+                    "strategy_sets": {k: [b, ids] for k, (b, ids) in self.strategy_sets.items()}}
+            out["meta"] = zlib.compress(json.dumps(meta, sort_keys=True).encode())
+            return out
+
+    def restore(self, data: dict[str, bytes]) -> None:
+        with self._lock:
+            self.reset(None)
+            for doc_key, blob in data.items():
+                raw = zlib.decompress(blob)
+                if doc_key == "meta":
+                    meta = json.loads(raw)
+                    self._event_seq, self._plan_seq, self._run_seq = (
+                        meta["event_seq"], meta["plan_seq"], meta["run_seq"])
+                    self.strategy_sets = {k: (b, ids) for k, (b, ids) in meta["strategy_sets"].items()}
+                    continue
+                field, _, key = doc_key.partition("~")
+                if field in PERSISTED:
+                    getattr(self, field)[key] = PERSISTED[field].model_validate_json(raw)
 
 
-def get_store() -> DemoStore:
-    return _store
+# Fields written to the state backend, with the model each item is restored as.
+PERSISTED = {
+    "events": ChangeEventOut, "analyses": ImpactAnalysis, "scenarios": ScenarioResult,
+    "action_plans": ActionPlan, "sourcing": SourcingResult, "assessments": SupplierAssessment,
+    "forecasts": DemandForecast, "material_plans": MaterialPlan, "production_plans": ProductionPlan,
+    "workflow_runs": WorkflowRun, "ltb": LastTimeBuy,
+}
+
+_stores: dict[str, DemoStore] = {}
+_stores_lock = threading.Lock()
+
+
+def current_workspace() -> str:
+    return _workspace.get()
+
+
+def set_workspace(workspace: str):
+    """Bind the workspace for this request (and tasks it starts). Returns a token for reset_workspace."""
+    return _workspace.set(workspace)
+
+
+def reset_workspace(token) -> None:
+    _workspace.reset(token)
+
+
+def get_store(workspace: str | None = None) -> DemoStore:
+    ws = workspace or current_workspace()
+    with _stores_lock:
+        if ws not in _stores:
+            _stores[ws] = DemoStore()
+        return _stores[ws]

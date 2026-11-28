@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+import threading
+
 from app.config import Settings, get_settings
 from app.db.repository import Repository, get_repository
-from app.services.store import DemoStore, get_store
+from app.services.state_store import load_workspace
+from app.services.store import DemoStore, current_workspace, get_store
+
+_load_lock = threading.Lock()
 
 
 class UserFacingError(Exception):
@@ -20,9 +25,13 @@ def repo() -> Repository:
 
 
 def store() -> DemoStore:
-    s = get_store()
-    if not s.events:  # first request after start-up: load seeded monitoring events
-        s.reset(get_repository().index())
+    """The current request's workspace store (see the workspace middleware in app.main)."""
+    ws = current_workspace()
+    s = get_store(ws)
+    if not s.events:  # first request for this workspace: saved state if any, else the seeded events
+        with _load_lock:
+            if not s.events and not load_workspace(ws, s):
+                s.reset(get_repository().index())
     return s
 
 

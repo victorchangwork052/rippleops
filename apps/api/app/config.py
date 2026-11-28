@@ -46,6 +46,11 @@ class Settings:
     max_upload_bytes: int
     # Demo only: inject one wrong figure into the impact analyst's text so the guardrail catch shows on stage.
     demo_guardrail_test: bool = False
+    # "memory" (default) or "firestore": where demo state survives restarts.
+    state_backend: str = "memory"
+    firestore_database: str = "(default)"
+    # When set, every /api request except /api/health must carry it in X-RippleOps-Key (sent by the web proxy).
+    api_shared_key: str = ""
 
     @property
     def gemini_configured(self) -> bool:
@@ -75,4 +80,7 @@ def get_settings() -> Settings:
         default_margin_threshold=float(_env("DEFAULT_MARGIN_THRESHOLD", "0.20")),
         max_upload_bytes=int(_env("MAX_UPLOAD_BYTES", str(2 * 1024 * 1024))),
         demo_guardrail_test=_env("DEMO_GUARDRAIL_TEST", "false").lower() in ("1", "true", "yes"),
+        state_backend=_env("STATE_BACKEND", "memory").lower(),
+        firestore_database=_env("FIRESTORE_DATABASE", "(default)"),
+        api_shared_key=_env("API_SHARED_KEY"),
     )

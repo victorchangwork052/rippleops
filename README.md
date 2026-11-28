@@ -151,12 +151,18 @@ These are asserted by `apps/api/tests/test_demo_story.py`. See
 # 1. Seed BigQuery (tables + BigQuery Graph) and verify the graph trace
 apps/api/.venv/Scripts/python scripts/seed_bigquery.py --project MY_PROJECT
 
-# 2. Deploy API + web to Cloud Run
-PROJECT=MY_PROJECT REGION=us-central1 scripts/deploy_cloud_run.sh
+# 2. Deploy API + web to Cloud Run (also creates the Firestore database for demo state)
+PROJECT=MY_PROJECT REGION=us-central1 APP_PASSWORD=... JUDGE_PASSWORD=... scripts/deploy_cloud_run.sh
 
-# Reset a deployment before a demo
-python scripts/reset_demo.py --api https://rippleops-api-....run.app
+# Reset one workspace before a demo (API_SHARED_KEY as set on the API service)
+API_SHARED_KEY=... python scripts/reset_demo.py --api https://rippleops-api-....run.app --workspace team
 ```
+
+Sign-in: each password opens its own workspace (`APP_PASSWORD` → `team`, `JUDGE_PASSWORD` →
+`judge`), so a reset or a new run in one workspace never touches the other. Demo state (events,
+analyses, agent runs, production plans and approvals with their reasons) is written through to
+Firestore (`workspaces/{workspace}/state/{item}`) and loaded back after a restart or redeploy. The
+API only accepts requests from the web service, which sends `API_SHARED_KEY`.
 
 The API runs with `DATA_BACKEND=bigquery`: tables are read from BigQuery and the
 BOM is traced with a GQL query over the `bom_graph` property graph
