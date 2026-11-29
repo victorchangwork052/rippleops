@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   ListChecks,
   Network,
+  Plug,
   Radio,
   RotateCcw,
   Scale,
@@ -34,6 +35,7 @@ const NAV: { href: string; label: string; icon: LucideIcon; eventScoped?: boolea
   { href: "/actions", label: "Actions", icon: ListChecks, eventScoped: true },
   { href: "/agents", label: "Agent Activity", icon: Bot, eventScoped: true },
   { href: "/data", label: "Data", icon: Database },
+  { href: "/integrations", label: "Integrations", icon: Plug },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
