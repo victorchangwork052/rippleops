@@ -17,7 +17,7 @@ sourcing team (scout, four parallel due-diligence agents, evaluator), a
 planning team (demand planner, production planner) and a response
 coordinator. The production plan is only proposed; a person approves it.
 
-Built for the AI Builder Cup 2026 (Future of Work & Enterprise Productivity).
+Built for the AI Builder Cup 2026 (Manufacturing: Intelligent Operations & Industrial Efficiency).
 All data is fictional.
 
 ## How AI and business logic divide the work
