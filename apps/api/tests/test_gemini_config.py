@@ -5,13 +5,13 @@ import os
 from app.config import get_settings
 
 
-def test_defaults_are_gemini_35_flash_on_global(monkeypatch):
+def test_defaults_are_gemini_38_flash_on_global(monkeypatch):
     monkeypatch.delenv("GEMINI_MODEL", raising=False)
     monkeypatch.delenv("GEMINI_LOCATION", raising=False)
     get_settings.cache_clear()
     try:
         s = get_settings()
-        assert s.gemini_model == "gemini-3.5-flash"
+        assert s.gemini_model == "gemini-3.8-flash"
         assert s.gemini_location == "global"
         monkeypatch.setenv("GEMINI_MODEL", "gemini-3.6-flash")
         get_settings.cache_clear()

@@ -15,7 +15,7 @@ set -euo pipefail
 PROJECT="${PROJECT:?Set PROJECT to your Google Cloud project ID}"
 REGION="${REGION:-us-central1}"
 DATASET="${DATASET:-rippleops}"
-GEMINI_MODEL="${GEMINI_MODEL:-gemini-3.5-flash}"
+GEMINI_MODEL="${GEMINI_MODEL:-gemini-3.8-flash}"
 GEMINI_LOCATION="${GEMINI_LOCATION:-global}"
 SA_NAME="rippleops-api"
 SA="${SA_NAME}@${PROJECT}.iam.gserviceaccount.com"

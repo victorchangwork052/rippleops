@@ -52,8 +52,8 @@ Browser ── Next.js web (Cloud Run) ── /api/* proxy ──▶ FastAPI + A
 
 ### Gemini configuration
 
-All calls use `GEMINI_MODEL` (default `gemini-3.5-flash`) on the `GEMINI_LOCATION` endpoint
-(default `global`). Cloud Run and BigQuery keep their own region (`GOOGLE_CLOUD_LOCATION`, the
+All calls use `GEMINI_MODEL` (default `gemini-3.8-flash`) on the `GEMINI_LOCATION` endpoint
+(default `global`: Google routes each request to an available region, so one region's outage does not stop the agents). Cloud Run and BigQuery keep their own region (`GOOGLE_CLOUD_LOCATION`, the
 dataset location). Gemini 3.x settings:
 
 * Reasoning depth is set with `thinking_level` only, never `thinking_budget`. Workflow agents use the
