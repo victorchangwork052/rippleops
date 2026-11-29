@@ -782,4 +782,13 @@ export interface WorkflowRun {
   market?: MarketSignals | null;
   guardrail_events?: GuardrailEvent[];
   figures_checked?: number;
+  model_location?: string | null;
+  usage?: Record<string, AgentUsage>;
+}
+
+export interface AgentUsage {
+  model_calls: number;
+  input_tokens: number;
+  output_tokens: number;
+  thinking_tokens: number;
 }

@@ -44,7 +44,7 @@ from app.ai.grounding import (
     unverified_numbers,
 )
 from app.config import get_settings
-from app.models.workflow import AgentFinding, AgentNode, AgentStep, GuardrailEvent, WorkflowRun
+from app.models.workflow import AgentFinding, AgentNode, AgentStep, AgentUsage, GuardrailEvent, WorkflowRun
 from app.observability import Timer
 from app.services import market
 from app.services.ltb import deterministic_rationale as ltb_rationale
@@ -233,6 +233,15 @@ class Recorder:
             agent=agent, label=AGENTS[agent][0], text=text, method=method, grounded=not unverified,
             unverified_values=unverified, references=refs)]
 
+    def usage(self, agent: str, meta: Any) -> None:
+        """Add one Gemini response's token counts to the agent's total."""
+        u = self.run.usage.setdefault(agent, AgentUsage())
+        u.model_calls += 1
+        if meta is not None:
+            u.input_tokens += getattr(meta, "prompt_token_count", None) or 0
+            u.output_tokens += getattr(meta, "candidates_token_count", None) or 0
+            u.thinking_tokens += getattr(meta, "thoughts_token_count", None) or 0
+
     def text_of(self, agent: str) -> str | None:
         return next((f.text for f in self.run.findings if f.agent == agent), None)
 
@@ -355,6 +364,10 @@ def build_agents(ctx: EventContext, tools: WorkflowTools, rec: Recorder):
         summary = tool_response.get("headline") if isinstance(tool_response, dict) else None
         rec.emit("tool_result", agent=tool_context.agent_name, tool=tool.name, summary=summary)
 
+    def after_model(callback_context, llm_response):
+        rec.usage(callback_context.agent_name, getattr(llm_response, "usage_metadata", None))
+        return ground(callback_context, llm_response)
+
     def ground(callback_context, llm_response):
         """Guardrail: every number in an agent's final text must come from a tool output."""
         content = llm_response.content
@@ -419,7 +432,7 @@ def build_agents(ctx: EventContext, tools: WorkflowTools, rec: Recorder):
             on_model_error_callback=market_failed if name == "market_intelligence" else None,
             disallow_transfer_to_parent=True, disallow_transfer_to_peers=True,
             before_agent_callback=before_agent, after_agent_callback=after_agent,
-            before_tool_callback=before_tool, after_tool_callback=after_tool, after_model_callback=ground)
+            before_tool_callback=before_tool, after_tool_callback=after_tool, after_model_callback=after_model)
 
     def build(node: tuple):
         name, kind, children = node
@@ -513,6 +526,7 @@ def new_run(ctx: EventContext) -> WorkflowRun:
         run_id=ctx.store.next_run_id(), event_id=ctx.event_id,
         mode="adk_gemini" if settings.gemini_configured else "deterministic",
         model=settings.gemini_model if settings.gemini_configured else None, status="RUNNING",
+        model_location=settings.gemini_location if settings.gemini_configured else None,
         started_at=datetime.now(UTC).isoformat(timespec="seconds"), tree=agent_tree(), steps=[], findings=[])
     ctx.store.workflow_runs[ctx.event_id] = run
     return run

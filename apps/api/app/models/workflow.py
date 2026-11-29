@@ -73,6 +73,14 @@ class MarketSignals(BaseModel):
     notice: str | None = None
 
 
+class AgentUsage(BaseModel):
+    """Gemini token use of one agent in a run, from each response's usage metadata."""
+    model_calls: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    thinking_tokens: int = 0
+
+
 class WorkflowRun(BaseModel):
     run_id: str
     event_id: str
@@ -92,6 +100,8 @@ class WorkflowRun(BaseModel):
     market: MarketSignals | None = None
     guardrail_events: list[GuardrailEvent] = []
     figures_checked: int = 0  # figures the guardrail traced in agent text during this run
+    model_location: str | None = None  # Vertex AI endpoint location, e.g. "global"
+    usage: dict[str, AgentUsage] = {}  # by agent name; empty in deterministic mode
 
 
 class WorkflowRequest(BaseModel):

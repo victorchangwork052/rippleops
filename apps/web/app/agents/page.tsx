@@ -9,6 +9,7 @@ import { Badge, Button, Card, CardHeader, EmptyState, ErrorState, LoadingState, 
 import { AgentBoard, TOOL_LABEL } from "@/features/agents/agent-board";
 import { AgentRunLive, ModeBadge } from "@/features/agents/agent-run-live";
 import { GuardrailCounter, GuardrailLog } from "@/features/agents/guardrail-log";
+import { RunInsights } from "@/features/agents/run-insights";
 import { api } from "@/lib/api";
 import { useCurrentEvent } from "@/lib/current-event";
 import type { AgentStep, WorkflowRun } from "@/lib/types";
@@ -82,6 +83,7 @@ function RunView({ run }: { run: WorkflowRun }) {
       <GuardrailLog events={run.guardrail_events ?? []} checked={run.figures_checked}
         labels={Object.fromEntries(run.findings.map((f) => [f.agent, f.label]))} />
       <AgentBoard tree={run.tree} steps={run.steps} findings={run.findings} />
+      <RunInsights run={run} />
       <Card>
         <CardHeader icon={ListTree} title="Step timeline" description="Every agent and tool step, in order" />
         <div className="max-h-[480px] overflow-y-auto">

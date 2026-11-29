@@ -8,6 +8,7 @@ import { GroundedText, SourceTags } from "@/components/grounded-text";
 import { Badge, Card, ErrorState, LoadingState, buttonVariants } from "@/components/ui";
 import { AgentBoard, countAgents, reduceSteps } from "@/features/agents/agent-board";
 import { GuardrailCounter, GuardrailLog } from "@/features/agents/guardrail-log";
+import { RunInsights } from "@/features/agents/run-insights";
 import { errorMessage, runWorkflow } from "@/lib/api";
 import type { AgentNode, AgentStep, WorkflowRun } from "@/lib/types";
 
@@ -105,6 +106,7 @@ export function AgentRunLive({ eventId, onFinished }: { eventId: string; onFinis
       )}
 
       <AgentBoard tree={tree} steps={steps} findings={run?.findings} />
+      {run && <RunInsights run={run} />}
     </div>
   );
 }

@@ -107,3 +107,32 @@ def test_adk_ground_callback_logs_the_replacement():
     assert event.original_text == text and event.unverified_values == ["$123.45M"]
     assert event.replacement_text == workflow.deterministic_finding("impact_analyst", ctx)
     assert run.steps[-1].type == "guardrail" and run.figures_checked == 2
+
+
+def test_after_model_records_token_usage_per_agent():
+    from google.adk.models import LlmResponse
+    from google.genai import types
+
+    eid = _event()
+    st = deps.store()
+    ctx = EventContext(deps.repo(), st, deps.settings(), st.get_event(eid))
+    run = WorkflowRun(run_id="T", event_id=eid, mode="adk_gemini", model="m", status="RUNNING", started_at="",
+                      tree=agent_tree(), steps=[], findings=[])
+    agent = build_agents(ctx, WorkflowTools(ctx), Recorder(run, None)).sub_agents[0]
+
+    class Cb:
+        agent_name = "impact_analyst"
+
+    meta = types.GenerateContentResponseUsageMetadata(prompt_token_count=1200, candidates_token_count=80,
+                                                      thoughts_token_count=300)
+    call = types.Part(function_call=types.FunctionCall(name="analyze_change_impact", args={}))
+    for part in (call, types.Part(text="Done.")):
+        agent.after_model_callback(Cb(), LlmResponse(content=types.Content(role="model", parts=[part]),
+                                                     usage_metadata=meta))
+    u = run.usage["impact_analyst"]
+    assert (u.model_calls, u.input_tokens, u.output_tokens, u.thinking_tokens) == (2, 2400, 160, 600)
+
+
+def test_deterministic_run_has_no_token_usage():
+    _, run = _stream(_event())
+    assert run["usage"] == {} and run["model_location"] is None
