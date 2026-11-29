@@ -124,7 +124,9 @@ function StrategyCard({ plan, all, selected, byGemini, onSelect, onKey }: {
       <div className="mt-2.5 flex min-h-[22px] flex-wrap gap-1.5">
         {plan.recommended && (
           <Badge tone="primary" title={byGemini ? "Chosen by the Gemini Production Planner agent" : "Chosen by the calculated planner rule"}>
-            {byGemini && <Sparkles aria-hidden />} Recommended by Production Planner
+            {byGemini && <Sparkles aria-hidden />} Recommended
+            {/* The full wording only where the card is wide enough for it on one line. */}
+            <span className="hidden xl:inline">{" "}by Production Planner</span>
           </Badge>
         )}
         {status && <Badge tone={status.tone}>{status.label}</Badge>}
@@ -266,13 +268,14 @@ export function TradeoffChart({ plans, selected, onSelect }: { plans: Production
       <div className="h-[280px] px-2 py-3" role="img"
         aria-label={points.map((p) => `${p.name}: ${millions(p.margin)} margin, ${pct(p.fill)} fill, ${qty(p.moved)} units moved`).join("; ")}>
         <ResponsiveContainer width="100%" height="100%">
-          <ScatterChart margin={{ top: 34, right: 36, bottom: 8, left: 4 }}>
+          <ScatterChart margin={{ top: 30, right: 36, bottom: 8, left: 4 }}>
             <CartesianGrid stroke="var(--border)" />
             <XAxis type="number" dataKey="margin" name="Gross margin" tickFormatter={millions} tick={AXIS} tickLine={false}
               axisLine={false} domain={["dataMin - 20000", "dataMax + 20000"]} tickCount={5} />
             <YAxis type="number" dataKey="fill" name="Fill rate" tickFormatter={(v) => pct(v, 0)} tick={AXIS} tickLine={false}
-              axisLine={false} width={44} domain={[(min: number) => Math.max(0, Math.floor((min - 0.03) * 20) / 20), 1]} />
-            <ZAxis type="number" dataKey="moved" range={[70, 520]} domain={[0, "dataMax"]} />
+              axisLine={false} width={44} domain={[(min: number) => Math.max(0, Math.floor((min - 0.03) * 20) / 20), 1]}
+              padding={{ top: 18 }} />
+            <ZAxis type="number" dataKey="moved" range={[50, 240]} domain={[0, "dataMax"]} />
             <Tooltip cursor={false} content={({ active, payload }) => {
               const d = active && payload?.[0] ? (payload[0].payload as Point) : null;
               if (!d) return null;

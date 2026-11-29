@@ -110,7 +110,7 @@ function AgentCard({ node, state, finding }: { node: AgentNode; state?: AgentSta
   return (
     <div
       className={cn(
-        "rounded-xl border bg-surface p-3.5 transition-colors",
+        "min-w-0 rounded-xl border bg-surface p-3.5 transition-colors",
         status === "running" && "border-primary ring-2 ring-primary/15",
         status === "done" && "border-success-border",
         status === "idle" && "border-border opacity-70",
@@ -171,7 +171,7 @@ function AgentCard({ node, state, finding }: { node: AgentNode; state?: AgentSta
 
 function Group({ node, children }: { node: AgentNode; children: React.ReactNode }) {
   return (
-    <div className="rounded-2xl border border-dashed border-border-strong bg-surface-muted/40 p-3">
+    <div className="min-w-0 rounded-2xl border border-dashed border-border-strong bg-surface-muted/40 p-3">
       <div className="mb-2.5 flex items-center gap-2 px-1">
         <span className="text-xs font-semibold uppercase tracking-wide text-muted">{node.label}</span>
         <Badge tone="neutral">{node.kind === "parallel" ? "Parallel" : "Sequential"}</Badge>
@@ -189,11 +189,13 @@ function NodeView({ node, states, findings, root = false }: {
 }) {
   if (node.kind === "llm") return <AgentCard node={node} state={states[node.name]} finding={findings[node.name]} />;
   const inner = node.kind === "parallel" ? (
-    <div className={cn("grid gap-3", node.children.length === 2 && "lg:grid-cols-2")}>
+    // grid-cols-1 is minmax(0, 1fr): without it the single column grows to the width of unwrapped text
+    // and its cards spill into the next column.
+    <div className={cn("grid grid-cols-1 gap-3", node.children.length === 2 && "lg:grid-cols-2")}>
       {node.children.map((c) => <NodeView key={c.name} node={c} states={states} findings={findings} />)}
     </div>
   ) : (
-    <div className="space-y-3">
+    <div className="min-w-0 space-y-3">
       {node.children.map((c) => <NodeView key={c.name} node={c} states={states} findings={findings} />)}
     </div>
   );
