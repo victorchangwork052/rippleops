@@ -49,6 +49,12 @@
 
 ## Optional
 
+- **Run insights** (Agent Activity, below the agent board): the model and its global
+  endpoint, wall-clock time, tokens and a per-agent timeline where the parallel agents
+  overlap. Use it for questions on cost, speed or reliability.
+- **Integrations** (sidebar): which connectors are live, mock or planned, how company
+  data reaches BigQuery and the agents, and data protection in place versus the
+  roadmap. Use it for questions on connecting ERP data or protecting business data.
 - **Scenario Simulator**: run MCU-X200 with Copper +12% and TW → US Ocean +15%.
   5 products fall below the 20% margin target.
 - **Ask RippleOps**: ask "Why is P300 high risk?" and hover the figures in the
