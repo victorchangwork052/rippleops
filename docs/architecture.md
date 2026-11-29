@@ -99,7 +99,10 @@ and running workflows as jobs; the state layer is already the only place that
 needs to change.
 
 When `API_SHARED_KEY` is set, every `/api` request except `/api/health` must carry
-it in `X-RippleOps-Key`; only the web service has it.
+it in `X-RippleOps-Key`; only the web service has it. On Cloud Run the key and both
+passwords are Secret Manager secrets, mounted as environment variables. The API and the
+web service each run as their own service account; the web account can only read its
+secrets.
 
 ## Frontend (`apps/web`)
 
