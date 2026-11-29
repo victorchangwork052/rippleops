@@ -68,7 +68,7 @@ def get_settings() -> Settings:
         google_cloud_project=_env("GOOGLE_CLOUD_PROJECT"),
         google_cloud_location=_env("GOOGLE_CLOUD_LOCATION", "us-central1"),
         bigquery_dataset=_env("BIGQUERY_DATASET", "rippleops"),
-        gemini_model=_env("GEMINI_MODEL", "gemini-3.8-flash"),
+        gemini_model=_env("GEMINI_MODEL", "gemini-3.5-flash"),
         gemini_location=_env("GEMINI_LOCATION", "global"),
         gemini_api_key=_env("GEMINI_API_KEY"),
         use_vertex_ai=_env("GOOGLE_GENAI_USE_VERTEXAI", "true").lower() in ("1", "true", "yes"),

@@ -24,7 +24,7 @@ const CONNECTORS: { name: string; provides: string; status: Status }[] = [
   { name: "BigQuery", provides: "Business data: items, BOM, inventory, demand, prices, suppliers, work orders (18 tables).", status: "LIVE" },
   { name: "BigQuery Graph", provides: "Traces every BOM path from a part to the finished products.", status: "LIVE" },
   { name: "BigQuery AI.FORECAST", provides: "TimesFM demand forecast with an 80% interval.", status: "LIVE" },
-  { name: "Gemini 3.8 Flash on Vertex AI", provides: "Notice extraction, the ten agents and the assistant, on the global endpoint.", status: "LIVE" },
+  { name: "Gemini 3.5 Flash on Vertex AI", provides: "Notice extraction, the ten agents and the assistant, on the global endpoint.", status: "LIVE" },
   { name: "Google Search grounding", provides: "Public market news on the component, commodities and freight lanes.", status: "LIVE" },
   { name: "Firestore", provides: "Workspace state: events, agent runs, plans and approvals.", status: "LIVE" },
   { name: "Distributor catalog", provides: "Cross-references, stock and lead times from electronics distributors.", status: "MOCK" },

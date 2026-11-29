@@ -53,9 +53,10 @@ from app.services.response import EventContext
 log = logging.getLogger("rippleops.workflow")
 APP_NAME = "rippleops_change_response"
 PROMPT_VERSION = "change-response/v1"
-# A full gemini-3.8-flash run measured 226 s (gemini-3.5-flash: 188.5 s, production_planner on
-# "high" the longest agent); the margin keeps a slow run on Gemini instead of cutting the last
-# agent over to the fallback. Cloud Run's request timeout is 600 s.
+# Full gemini-3.5-flash runs measured 66-189 s (production_planner on "high" is the longest
+# agent); the margin keeps a slow run on Gemini instead of cutting the last agent over to the
+# fallback. gemini-3.8-flash took 226 s and over 330 s, so it is not the default. Cloud Run's
+# request timeout is 600 s.
 TIMEOUT_S = 330
 DETERMINISTIC_PACING_S = 0.25
 
