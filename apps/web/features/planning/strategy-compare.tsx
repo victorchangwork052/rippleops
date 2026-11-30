@@ -228,27 +228,35 @@ function takeaway(p: ProductionPlan, ref: ProductionPlan): string {
   return parts.length ? parts.join(", ") : "the same results";
 }
 
-/**
- * Exact values and differences against the recommended plan, so trade-offs that the
- * rounded card figures hide (two plans both at 100.0% and $2.34M) are visible.
- */
-export function PlanDifferences({ plans }: { plans: ProductionPlan[] }) {
+/** One line per alternative against the recommended plan: the trade-off at a glance. */
+export function PlanSummary({ plans }: { plans: ProductionPlan[] }) {
   const ref = plans.find((p) => p.recommended) ?? plans[0];
   if (!ref) return null;
-  const others = plans.filter((p) => p.plan_id !== ref.plan_id);
   const refTitle = STRATEGY_META[ref.strategy].title;
   return (
     <Card>
       <CardHeader icon={GitCompareArrows} title="How the plans differ"
-        description={`Exact figures; each alternative is compared with ${refTitle}${ref.recommended ? ", the recommended plan" : ""}`} />
-      <ul className="space-y-1.5 border-b border-border px-5 py-3 text-sm text-text">
-        {others.map((p) => (
+        description={`Each alternative compared with ${refTitle}${ref.recommended ? ", the recommended plan" : ""}`} />
+      <ul className="space-y-2 px-5 py-4 text-sm leading-relaxed text-text">
+        {plans.filter((p) => p.plan_id !== ref.plan_id).map((p) => (
           <li key={p.plan_id}>
             <span className="font-semibold">{STRATEGY_META[p.strategy].title}</span>{" "}
             <span className="text-muted">vs {refTitle}:</span> {takeaway(p, ref)}.
           </li>
         ))}
       </ul>
+    </Card>
+  );
+}
+
+/** Exact figures for each plan, with each alternative's difference from the recommended plan and the definitions. */
+function ExactComparison({ plans }: { plans: ProductionPlan[] }) {
+  const ref = plans.find((p) => p.recommended) ?? plans[0];
+  if (!ref) return null;
+  return (
+    <Card>
+      <CardHeader icon={GitCompareArrows} title="Exact figures"
+        description={`Each alternative's difference from ${STRATEGY_META[ref.strategy].title}${ref.recommended ? ", the recommended plan" : ""}`} />
       <div className="overflow-x-auto">
         <table className="w-full min-w-[640px] text-sm">
           <thead className="bg-surface-muted text-left text-xs font-medium text-muted">
@@ -436,11 +444,6 @@ export function TradeoffChart({ plans, selected, onSelect }: { plans: Production
 export function WhyThisPlan({ plans, references, byGemini }: { plans: ProductionPlan[]; references: NumberReference[]; byGemini: boolean }) {
   const rec = plans.find((p) => p.recommended);
   if (!rec) return null;
-  const others: { name: string; k: PlanKpis }[] = [
-    ...plans.filter((p) => p.plan_id !== rec.plan_id).map((p) => ({ name: STRATEGY_META[p.strategy].title, k: p.optimized })),
-    { name: "Current schedule", k: rec.baseline },
-  ];
-  const o = rec.optimized;
   return (
     <Card>
       <CardHeader icon={Lightbulb} title="Why this plan"
@@ -451,6 +454,25 @@ export function WhyThisPlan({ plans, references, byGemini }: { plans: Production
           <GroundedText text={rec.recommendation_rationale} references={references} className="text-sm leading-relaxed text-text" />
         )}
         <SourceTags references={references} />
+      </div>
+    </Card>
+  );
+}
+
+/** The recommended plan against each alternative and the current schedule, as signed differences. */
+function RecommendedDeltas({ plans }: { plans: ProductionPlan[] }) {
+  const rec = plans.find((p) => p.recommended);
+  if (!rec) return null;
+  const others: { name: string; k: PlanKpis }[] = [
+    ...plans.filter((p) => p.plan_id !== rec.plan_id).map((p) => ({ name: STRATEGY_META[p.strategy].title, k: p.optimized })),
+    { name: "Current schedule", k: rec.baseline },
+  ];
+  const o = rec.optimized;
+  return (
+    <Card>
+      <CardHeader icon={Lightbulb} title={`${STRATEGY_META[rec.strategy].title} against the others`}
+        description="Recommended plan minus each alternative and the current schedule" />
+      <div className="px-5 py-4">
         <ul className="divide-y divide-border rounded-lg border border-border">
           {others.map(({ name, k }) => {
             const items = [
@@ -473,5 +495,31 @@ export function WhyThisPlan({ plans, references, byGemini }: { plans: Production
         </ul>
       </div>
     </Card>
+  );
+}
+
+/**
+ * Exact figures, definitions, the trade-off chart and the signed differences, folded away so the
+ * page leads with the cards, the summary and the recommendation. Opening it never selects or approves a plan.
+ */
+export function ComparisonDetails({ plans, selected, onSelect }: {
+  plans: ProductionPlan[];
+  selected: string;
+  onSelect: (planId: string) => void;
+}) {
+  return (
+    <details className="group rounded-xl border border-border bg-surface">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-5 py-3 text-sm font-medium text-primary hover:bg-surface-muted">
+        <span><span className="group-open:hidden">View comparison details</span><span className="hidden group-open:inline">Hide comparison details</span></span>
+        <span className="text-xs font-normal text-subtle">Exact figures, definitions, trade-off chart</span>
+      </summary>
+      <div className="space-y-5 border-t border-border p-4">
+        <ExactComparison plans={plans} />
+        <div className="grid gap-5 xl:grid-cols-[1fr_1.1fr]">
+          <TradeoffChart plans={plans} selected={selected} onSelect={onSelect} />
+          <RecommendedDeltas plans={plans} />
+        </div>
+      </div>
+    </details>
   );
 }
