@@ -155,7 +155,7 @@ function AgentCard({ node, state, finding }: { node: AgentNode; state?: AgentSta
             <div className="mt-1.5 flex flex-wrap gap-1.5">
               {finding.method === "adk_gemini" ? <Badge tone="primary">Gemini</Badge> : <Badge tone="neutral">Calculated summary</Badge>}
               {finding.grounded ? (
-                <Badge tone="success"><CircleCheck aria-hidden /> Figures verified</Badge>
+                <Badge tone="success"><CircleCheck aria-hidden /> Figures match tool outputs</Badge>
               ) : (
                 <Badge tone="warning" title={finding.unverified_values.join(", ")}>
                   <TriangleAlert aria-hidden /> Replaced unverified figures

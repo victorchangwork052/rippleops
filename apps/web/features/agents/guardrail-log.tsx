@@ -50,7 +50,7 @@ export function GuardrailLog({ events, checked, labels, pending = false }: {
         <div className="flex items-center gap-2.5 px-5 py-4 text-sm text-text">
           <ShieldCheck className="size-5 shrink-0 text-success" aria-hidden />
           {pending ? "Checking figures as the agents write…"
-            : `All figures verified against tool outputs${checked != null ? ` (${checked.toLocaleString("en-US")} checked)` : ""}.`}
+            : `All figures match tool outputs${checked != null ? ` (${checked.toLocaleString("en-US")} checked)` : ""}.`}
         </div>
       ) : (
         <ul className="divide-y divide-border">

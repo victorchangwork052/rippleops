@@ -26,7 +26,7 @@ export function AgentFindings({ run, agents, title = "What the agents found" }: 
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-semibold text-text">{f.label}</span>
               {f.method === "adk_gemini" ? <Badge tone="primary">Gemini</Badge> : <Badge tone="neutral">Calculated summary</Badge>}
-              {f.grounded ? <Badge tone="success"><CircleCheck aria-hidden /> Figures verified</Badge>
+              {f.grounded ? <Badge tone="success"><CircleCheck aria-hidden /> Figures match tool outputs</Badge>
                 : <Badge tone="warning"><TriangleAlert aria-hidden /> Replaced unverified figures</Badge>}
             </div>
             <GroundedText text={f.text} references={f.references} className="mt-1 max-w-4xl text-sm leading-relaxed text-text" />
