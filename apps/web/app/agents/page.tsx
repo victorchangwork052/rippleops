@@ -11,6 +11,7 @@ import { GuardrailCounter, GuardrailLog } from "@/features/agents/guardrail-log"
 import { RunInsights } from "@/features/agents/run-insights";
 import { api } from "@/lib/api";
 import { NoEventSelected } from "@/components/event-gate";
+import { SECTION_ANCHOR, SectionNav } from "@/components/section-nav";
 import { useCurrentEvent } from "@/lib/current-event";
 import type { AgentStep, WorkflowRun } from "@/lib/types";
 import { useLoad } from "@/lib/use-load";
@@ -79,11 +80,17 @@ function RunView({ run }: { run: WorkflowRun }) {
         <GuardrailCounter checked={run.figures_checked} replaced={run.guardrail_events?.length ?? 0} />
         {run.notice && <span className="w-full text-xs text-subtle">{run.notice}</span>}
       </Card>
-      <GuardrailLog events={run.guardrail_events ?? []} checked={run.figures_checked}
-        labels={Object.fromEntries(run.findings.map((f) => [f.agent, f.label]))} />
-      <AgentBoard tree={run.tree} steps={run.steps} findings={run.findings} />
-      <RunInsights run={run} />
-      <Card>
+      <SectionNav sections={[
+        { id: "guardrail-log", label: "Guardrail log" },
+        { id: "agent-board", label: "Agent board" },
+        { id: "run-insights", label: "Run insights" },
+        { id: "step-timeline", label: "Step timeline" },
+      ]} />
+      <div id="guardrail-log" className={SECTION_ANCHOR}><GuardrailLog events={run.guardrail_events ?? []} checked={run.figures_checked}
+        labels={Object.fromEntries(run.findings.map((f) => [f.agent, f.label]))} /></div>
+      <div id="agent-board" className={SECTION_ANCHOR}><AgentBoard tree={run.tree} steps={run.steps} findings={run.findings} /></div>
+      <div id="run-insights" className={SECTION_ANCHOR}><RunInsights run={run} /></div>
+      <Card id="step-timeline" className={SECTION_ANCHOR}>
         <CardHeader icon={ListTree} title="Step timeline" description="Every agent and tool step, in order" />
         <div className="max-h-[480px] overflow-y-auto">
           <table className="w-full text-sm">

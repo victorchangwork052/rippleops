@@ -32,6 +32,7 @@ import {
   RiskBadge,
   buttonVariants,
 } from "@/components/ui";
+import { SECTION_ANCHOR, SectionNav } from "@/components/section-nav";
 import { AiExplanation } from "@/features/assistant/ai-explanation";
 import { BomGraph, type GraphSelection } from "@/features/impact/bom-graph";
 import { ProductPanel } from "@/features/impact/product-panel";
@@ -163,8 +164,15 @@ function WorkspaceView({ event, analysis, selection, onSelect }: {
         </dl>
       </Card>
 
+      <SectionNav sections={[
+        { id: "dependency-map", label: "Dependency map" },
+        { id: "business-impact", label: "Business impact" },
+        ...(analysis.alternatives.length ? [{ id: "alternatives", label: "Alternatives" }] : []),
+        { id: "affected-products", label: "Affected products" },
+      ]} />
+
       {/* Graph + business impact */}
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div id="dependency-map" className={cn("grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]", SECTION_ANCHOR)}>
         <Card className="flex min-h-[560px] flex-col overflow-hidden">
           <CardHeader icon={Network} title="Dependency Map"
             description={`Every path from ${part} to a finished product. Select a product to trace it.`}
@@ -174,7 +182,7 @@ function WorkspaceView({ event, analysis, selection, onSelect }: {
           </div>
         </Card>
 
-        <Card className="flex max-h-[680px] flex-col overflow-hidden">
+        <Card id="business-impact" className={cn("flex max-h-[680px] flex-col overflow-hidden", SECTION_ANCHOR)}>
           {selectedProduct ? (
             <ProductPanel analysis={analysis} product={selectedProduct} onClose={() => onSelect(null)}>
               <AiExplanation eventId={event.event_id} productId={selectedProduct.product_id} />
@@ -199,7 +207,7 @@ function WorkspaceView({ event, analysis, selection, onSelect }: {
 
       {/* Alternatives */}
       {analysis.alternatives.length > 0 && (
-        <Card>
+        <Card id="alternatives" className={SECTION_ANCHOR}>
           <CardHeader icon={GitBranch} title="Approved Alternatives"
             description={`Replacement options for ${part}, compared on the same ${s.affected_product_count} products`} />
           <div className="grid gap-3 p-4 md:grid-cols-2">
@@ -227,7 +235,7 @@ function WorkspaceView({ event, analysis, selection, onSelect }: {
       )}
 
       {/* Affected products */}
-      <Card>
+      <Card id="affected-products" className={SECTION_ANCHOR}>
         <CardHeader icon={Box} title="Affected Products"
           description={`${s.affected_product_count} finished products use ${part}. Select a row to see its dependency path.`}
           action={

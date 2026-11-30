@@ -7,6 +7,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { Badge, Button, Card, CardHeader, EmptyState, ErrorState, LoadingState, PageHeader, inputClass } from "@/components/ui";
 import { AgentFindings } from "@/features/agents/agent-findings";
 import { ForecastChart, LineHeatmap, RunwayChart, changedCells, weekLabel } from "@/features/planning/charts";
+import { SECTION_ANCHOR, SectionNav } from "@/components/section-nav";
 import { LtbCard } from "@/features/planning/ltb-card";
 import { STRATEGY_META, StrategyCards, StrategySkeleton, TradeoffChart, WhyThisPlan, sortStrategies } from "@/features/planning/strategy-compare";
 import { api, errorMessage } from "@/lib/api";
@@ -66,7 +67,15 @@ function PlanningBody({ header, view, run, selected, setSelected, onRefresh }: {
   return (
     <div className="space-y-6">
       {header}
-      <section aria-label="Strategy comparison" className="space-y-5">
+      <SectionNav sections={[
+        { id: "strategies", label: "Strategies" },
+        { id: "what-changes", label: "What changes" },
+        { id: "line-utilization", label: "Line utilization" },
+        { id: "affected-products", label: "Affected products" },
+        { id: "last-time-buy", label: "Last-time Buy" },
+        { id: "demand-runway", label: "Demand & Runway" },
+      ]} />
+      <section id="strategies" aria-label="Strategy comparison" className={cn("space-y-5", SECTION_ANCHOR)}>
         <StrategyCards plans={strategies} selected={plan.plan_id} onSelect={setSelected} byGemini={byGemini} />
         <div className="grid gap-5 xl:grid-cols-[1fr_1.1fr]">
           <TradeoffChart plans={strategies} selected={plan.plan_id} onSelect={setSelected} />
@@ -77,7 +86,7 @@ function PlanningBody({ header, view, run, selected, setSelected, onRefresh }: {
       <ApprovalCard key={`approve-${plan.plan_id}`} plan={plan} onChange={onRefresh} />
 
       <div key={plan.plan_id} className="swap-in space-y-6">
-      <div className="grid gap-5 xl:grid-cols-[1.1fr_1fr]">
+      <div id="what-changes" className={cn("grid gap-5 xl:grid-cols-[1.1fr_1fr]", SECTION_ANCHOR)}>
         <Card>
           <CardHeader icon={CalendarRange} title="What changes" description={`${plan.label} · ${plan.weeks.length} weeks from ${weekLabel(plan.weeks[0])}`} />
           <ul className="divide-y divide-border">
@@ -94,13 +103,13 @@ function PlanningBody({ header, view, run, selected, setSelected, onRefresh }: {
         <AgentFindings run={run} agents={["demand_planner", "production_planner"]} title="Planning agents" />
       </div>
 
-      <HeatmapCard plan={plan} />
-      <ProductTable plan={plan} />
+      <div id="line-utilization" className={SECTION_ANCHOR}><HeatmapCard plan={plan} /></div>
+      <div id="affected-products" className={SECTION_ANCHOR}><ProductTable plan={plan} /></div>
       </div>
 
-      <LtbCard ltb={view.ltb} />
+      <div id="last-time-buy" className={SECTION_ANCHOR}><LtbCard ltb={view.ltb} /></div>
 
-      <div className="grid gap-5 xl:grid-cols-2">
+      <div id="demand-runway" className={cn("grid gap-5 xl:grid-cols-2", SECTION_ANCHOR)}>
         <ForecastCard view={view} />
         <Card>
           <CardHeader icon={Cpu} title={`${view.materials.part_id} runway`}
