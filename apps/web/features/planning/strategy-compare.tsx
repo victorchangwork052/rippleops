@@ -139,8 +139,10 @@ function StrategyCard({ plan, all, selected, byGemini, onSelect, onKey }: {
           const lo = Math.min(...values);
           const hi = Math.max(...values);
           const best = hi - lo >= kpi.eps && v === (kpi.better === "high" ? hi : lo);
-          // Bars share one scale across the three cards (relative to the spread, so small gaps stay visible).
-          const width = hi - lo < kpi.eps ? 100 : 18 + (82 * (v - lo)) / (hi - lo);
+          // Bars start at zero so their length is proportional to the value: fill rate on a 0–100% scale,
+          // the others against the largest of the three plans. The BEST tag and deltas carry the comparison.
+          const scale = kpi.key === "fill" ? 1 : Math.max(...values.map(Math.abs));
+          const width = scale > 0 ? Math.min(100, (100 * Math.max(0, v)) / scale) : 0;
           return (
             <div key={kpi.key}>
               <div className="flex items-baseline justify-between gap-2">
