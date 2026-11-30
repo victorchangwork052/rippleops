@@ -139,6 +139,9 @@ function WorkspaceView({ event, analysis, selection, onSelect }: {
           <div>
             <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-subtle">
               <Radio className="size-3.5" aria-hidden /> {EVENT_TYPE_LABEL[event.event_type]} · {event.event_id}
+              <Badge tone="neutral" title="All dates, horizons and countdowns on this page are counted from this date, not from today.">
+                <CalendarDays aria-hidden /> Demo baseline: {date(analysis.as_of_date)}
+              </Badge>
             </div>
             <h1 className="mt-1.5 flex flex-wrap items-center gap-3 text-[28px] font-semibold tracking-tight">
               {part} {event.event_type === "COMPONENT_EOL" ? "End-of-Life" : EVENT_TYPE_LABEL[event.event_type]}
@@ -196,7 +199,7 @@ function WorkspaceView({ event, analysis, selection, onSelect }: {
                 <KpiCard label="Revenue Exposure" icon={CircleDollarSign} value={moneyCompact(s.revenue_exposure)}
                   context={`Forecast revenue, next ${s.horizon_months} months`} />
                 <KpiCard label="Inventory Coverage" icon={Warehouse} tone={s.inventory_coverage_days < 90 ? "warning" : "neutral"}
-                  value={days(s.inventory_coverage_days)} context={`${part} stock, based on current forecast`} />
+                  value={days(s.inventory_coverage_days)} context={`${part} stock from ${date(s.horizon_start)} (demo baseline), at forecast demand`} />
                 <KpiCard label="No Approved Alternative" icon={TriangleAlert} tone="warning" value={s.products_without_approved_alternative}
                   context={recommended ? `Products where ${recommended.part_id} still needs validation` : "Products without an approved alternative"} />
               </div>

@@ -73,11 +73,17 @@ function RunView({ run }: { run: WorkflowRun }) {
   return (
     <>
       <Card className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
+        <span className="text-xs font-semibold uppercase tracking-wide text-subtle">Current run</span>
         <ModeBadge mode={run.mode} model={run.model} />
+        {run.model_location && <Badge tone="neutral" title="Vertex AI endpoint location">{run.model_location === "global" ? "Global endpoint" : run.model_location}</Badge>}
         <Badge tone={run.status === "COMPLETED" ? "success" : run.status === "FAILED" ? "critical" : "warning"}>{run.status.toLowerCase()}</Badge>
         <span className="num text-sm text-muted">{run.run_id} · {agents} agents and groups · {tools} tool calls
           {run.duration_ms != null ? ` · ${(run.duration_ms / 1000).toFixed(1)} s` : ""}</span>
         <GuardrailCounter checked={run.figures_checked} replaced={run.guardrail_events?.length ?? 0} />
+        <span className="w-full text-xs text-subtle">
+          Everything on this page is from this run only{`, started ${new Date(run.started_at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}`}.
+          {" "}Benchmark timings quoted elsewhere are separate measurements.
+        </span>
         {run.notice && <span className="w-full text-xs text-subtle">{run.notice}</span>}
       </Card>
       <SectionNav sections={[

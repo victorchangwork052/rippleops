@@ -13,7 +13,7 @@ import { STRATEGY_META, PlanDifferences, StrategyCards, StrategySkeleton, Tradeo
 import { api, errorMessage } from "@/lib/api";
 import { NoEventSelected } from "@/components/event-gate";
 import { useCurrentEvent } from "@/lib/current-event";
-import { pct, qty } from "@/lib/format";
+import { date, pct, qty } from "@/lib/format";
 import type { PlanningView, ProductionPlan, WorkflowRun } from "@/lib/types";
 import { useLoad } from "@/lib/use-load";
 import { cn } from "@/lib/utils";
@@ -89,7 +89,7 @@ function PlanningBody({ header, view, run, selected, setSelected, onRefresh }: {
       <div key={plan.plan_id} className="swap-in space-y-6">
       <div id="what-changes" className={cn("grid gap-5 xl:grid-cols-[1.1fr_1fr]", SECTION_ANCHOR)}>
         <Card>
-          <CardHeader icon={CalendarRange} title="What changes" description={`${plan.label} · ${plan.weeks.length} weeks from ${weekLabel(plan.weeks[0])}`} />
+          <CardHeader icon={CalendarRange} title="What changes" description={`${plan.label} · ${plan.weeks.length} weeks from ${weekLabel(plan.weeks[0])} · demo baseline ${date(view.ltb.as_of)}`} />
           <ul className="divide-y divide-border">
             {plan.changes.map((c, i) => (
               <li key={i} className="flex items-start gap-3 px-5 py-3">

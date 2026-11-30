@@ -18,8 +18,9 @@ export function LtbCard({ ltb }: { ltb: LastTimeBuy }) {
       <CardHeader icon={PackageCheck} title={`Last-time buy: ${ltb.part_id}`}
         description={`On hand ${qty(ltb.on_hand)} units · lots of ${qty(ltb.lot_size)} at ${money0(ltb.unit_price)} · demand cases from the ${ltb.interval}`}
         action={ltb.days_remaining != null ? (
-          <Badge tone={ltb.days_remaining < 60 ? "critical" : "warning"} className="whitespace-nowrap">
-            <CalendarClock aria-hidden /> {qty(ltb.days_remaining)} days left · {date(ltb.last_time_buy_date)}
+          <Badge tone={ltb.days_remaining < 60 ? "critical" : "warning"} className="whitespace-nowrap"
+            title={`Counted from the demo baseline ${date(ltb.as_of)}, not from today`}>
+            <CalendarClock aria-hidden /> {qty(ltb.days_remaining)} days from {date(ltb.as_of)} baseline · buy by {date(ltb.last_time_buy_date)}
           </Badge>
         ) : <Badge tone="neutral">No last-time-buy date</Badge>} />
       <div className="grid gap-3 p-4 md:grid-cols-3">
