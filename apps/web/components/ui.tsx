@@ -183,6 +183,11 @@ export function KpiCard({
   );
 }
 
+/** A grey placeholder block shown while content loads. */
+export function Skeleton({ className }: { className?: string }) {
+  return <div aria-hidden className={cn("animate-pulse rounded-md bg-surface-muted", className)} />;
+}
+
 export function LoadingState({ label, className }: { label: string; className?: string }) {
   return (
     <div role="status" className={cn("flex items-center justify-center gap-2.5 py-16 text-sm text-muted", className)}>

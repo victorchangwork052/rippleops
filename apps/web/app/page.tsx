@@ -18,7 +18,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { Badge, Button, Card, EmptyState, ErrorState, KpiCard, LoadingState, RiskBadge } from "@/components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, KpiCard, RiskBadge, Skeleton } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { useCurrentEvent } from "@/lib/current-event";
 import { EVENT_TYPE_LABEL, date, moneyCompact } from "@/lib/format";
@@ -46,6 +46,15 @@ export default function OverviewPage() {
   const impact = useLoad(latest ? () => api.impact(latest.event_id) : null, latest?.event_id ?? "none",
     { refetchOnReset: false });
   const actions = useLoad(() => api.actionsSummary(), "actions");
+  // Empty only once the event list has loaded and holds no analyzed event; until the
+  // latest analysis has arrived it is still loading (its loader starts a render later).
+  const exposure: "loading" | "error" | "empty" | "success" =
+    events.loading ? "loading"
+      : events.error ? "error"
+        : !latest ? "empty"
+          : impact.error ? "error"
+            : impact.loading || !impact.data || impact.data.event_id !== latest.event_id ? "loading"
+              : "success";
   const [hello, setHello] = useState("Welcome.");
   const [loadingDemo, setLoadingDemo] = useState(false);
   const [demoError, setDemoError] = useState<string | null>(null);
@@ -93,10 +102,13 @@ export default function OverviewPage() {
 
       <section aria-labelledby="exposure">
         <h2 id="exposure" className="mb-3 text-lg font-semibold">Exposure Summary</h2>
-        {impact.loading && latest ? (
-          <Card><LoadingState label="Loading latest analysis…" /></Card>
-        ) : impact.data ? (
-          <ExposureCards impact={impact.data} openActions={actions.data?.open ?? null} totalActions={actions.data?.total ?? 0} />
+        {exposure === "loading" ? (
+          <ExposureSkeleton />
+        ) : exposure === "error" ? (
+          <ErrorState title="We couldn't load the latest analysis" message={(events.error ?? impact.error)!}
+            action={<Button variant="secondary" size="sm" onClick={() => (events.error ? events.reload() : impact.reload())}>Try again</Button>} />
+        ) : exposure === "success" ? (
+          <ExposureCards impact={impact.data!} openActions={actions.data?.open ?? null} totalActions={actions.data?.total ?? 0} />
         ) : (
           <Card>
             <EmptyState
@@ -113,7 +125,9 @@ export default function OverviewPage() {
         <section aria-labelledby="active-events">
           <h2 id="active-events" className="mb-3 text-lg font-semibold">Active Change Events</h2>
           {events.loading ? (
-            <Card><LoadingState label="Loading events…" /></Card>
+            <div className="grid gap-3 sm:grid-cols-2" role="status" aria-label="Loading events">
+              {[0, 1, 2, 3].map((i) => <Card key={i} className="space-y-2.5 p-4"><Skeleton className="h-4 w-2/3" /><Skeleton className="h-3 w-full" /><Skeleton className="h-3 w-1/2" /></Card>)}
+            </div>
           ) : events.error ? (
             <ErrorState message={events.error} action={<Button variant="secondary" size="sm" onClick={events.reload}>Try again</Button>} />
           ) : (
@@ -126,7 +140,11 @@ export default function OverviewPage() {
         <section aria-labelledby="recent">
           <h2 id="recent" className="mb-3 text-lg font-semibold">Recent Analysis</h2>
           <Card>
-            {latest && impact.data ? (
+            {exposure === "loading" ? (
+              <div className="space-y-3 p-5" role="status" aria-label="Loading recent analysis">
+                <Skeleton className="h-4 w-24" /><Skeleton className="h-4 w-3/4" /><Skeleton className="h-3 w-1/2" />
+              </div>
+            ) : latest && impact.data ? (
               <div className="space-y-4 p-5">
                 <div>
                   <div className="flex items-center gap-2">
@@ -152,6 +170,16 @@ export default function OverviewPage() {
           </Card>
         </section>
       </div>
+    </div>
+  );
+}
+
+function ExposureSkeleton() {
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" role="status" aria-label="Loading latest analysis">
+      {[0, 1, 2, 3].map((i) => (
+        <Card key={i} className="space-y-3 p-5"><Skeleton className="h-3 w-1/2" /><Skeleton className="h-7 w-2/3" /><Skeleton className="h-3 w-full" /></Card>
+      ))}
     </div>
   );
 }
