@@ -168,8 +168,8 @@ function PlanView({ plan, eventId, onUpdate }: { plan: ActionPlan; eventId: stri
         <p className="mt-3 max-w-4xl text-[15px] leading-relaxed text-text">{plan.summary}</p>
       </Card>
 
-      <nav aria-label="Departments" className="sticky top-0 z-20 -mx-1 flex gap-1.5 overflow-x-auto border-b border-border bg-bg/95 px-1 py-2 backdrop-blur">
-        <DeptChip label="All departments" count={plan.actions.length} open={open} active={!filter} onClick={() => choose(null)} />
+      <nav aria-label="Departments" className="sticky top-0 z-20 -mx-1 flex flex-wrap gap-1.5 border-b border-border bg-bg/95 px-1 py-2 backdrop-blur">
+        <DeptChip label="All" count={plan.actions.length} open={open} active={!filter} onClick={() => choose(null)} />
         {present.map((d) => {
           const items = plan.actions.filter((a) => a.department === d.name);
           return <DeptChip key={d.name} icon={d.icon} label={d.name} count={items.length}
@@ -208,11 +208,11 @@ function DeptChip({ icon: Icon, label, count, open, active, onClick }: {
 }) {
   return (
     <button type="button" onClick={onClick} aria-pressed={active}
-      className={cn("inline-flex h-10 shrink-0 items-center gap-2 rounded-full border px-3.5 text-[13px] font-medium transition-colors",
+      className={cn("inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium transition-colors",
         active ? "border-primary/30 bg-primary-soft text-primary" : "border-border bg-surface text-muted hover:bg-surface-muted hover:text-text")}>
       {Icon && <Icon className="size-4" aria-hidden />}
       {label}
-      <span className="num rounded-full bg-surface-muted px-1.5 text-[11px] text-text">{open} open · {count}</span>
+      <span className="num rounded-full bg-surface-muted px-1.5 text-[11px] text-text" title={`${open} open of ${count}`}>{open}/{count}</span>
     </button>
   );
 }

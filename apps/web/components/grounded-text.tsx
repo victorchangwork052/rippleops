@@ -61,7 +61,9 @@ function segments(text: string, refs: NumberReference[]): Segment[] {
   return out;
 }
 
-function formatValue(v: number): string {
+/** The exact value, shown the way the text shows it: a fraction quoted as "99.99%" reads as 99.99%. */
+function formatValue(v: number, raw: string): string {
+  if (raw.trim().endsWith("%") && Math.abs(v) <= 1.5) return `${(v * 100).toLocaleString("en-US", { maximumFractionDigits: 4 })}%`;
   return Number.isInteger(v) ? v.toLocaleString("en-US") : v.toLocaleString("en-US", { maximumFractionDigits: 4 });
 }
 
@@ -109,7 +111,7 @@ function NumberChip({ reference }: { reference: NumberReference }) {
         {matched ? (
           <>
             <span className="flex items-center justify-between gap-2">
-              <span className="num text-sm font-semibold text-text">{formatValue(reference.value)}</span>
+              <span className="num text-sm font-semibold text-text">{formatValue(reference.value, reference.raw)}</span>
               <Badge tone={s.kind === "CALCULATED" ? "primary" : "neutral"} className="text-[11px]">{KIND[s.kind].tag}</Badge>
             </span>
             <span className="mt-1.5 block text-text">{s.label}</span>
