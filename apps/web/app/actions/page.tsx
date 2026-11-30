@@ -2,10 +2,12 @@
 
 import {
   ArrowLeft,
+  CircleCheck,
   CircleDollarSign,
   Cog,
   Cpu,
   Factory,
+  Hourglass,
   ListChecks,
   RotateCcw,
   Sparkles,
@@ -22,7 +24,7 @@ import { GroundingBadge, SourceBadge } from "@/features/assistant/ai-badges";
 import { api, errorMessage } from "@/lib/api";
 import { NoEventSelected } from "@/components/event-gate";
 import { useCurrentEvent } from "@/lib/current-event";
-import type { Action, ActionPlan, ActionStatus, Department } from "@/lib/types";
+import type { Action, ActionPlan, ActionStatus, Department, PlanningView } from "@/lib/types";
 import { useLoad } from "@/lib/use-load";
 import { cn } from "@/lib/utils";
 
@@ -110,14 +112,50 @@ function ActionsView() {
             actions={<Button onClick={generate} disabled={generating}><Sparkles aria-hidden /> Generate Response</Button>} />
         </Card>
       ) : (
-        <PlanView plan={plan.data} onUpdate={(a) => plan.setData({ ...plan.data!, actions: plan.data!.actions.map((x) => (x.action_id === a.action_id ? a : x)) })} />
+        <PlanView plan={plan.data} eventId={eventId} onUpdate={(a) => plan.setData({ ...plan.data!, actions: plan.data!.actions.map((x) => (x.action_id === a.action_id ? a : x)) })} />
       )}
     </div>
   );
 }
 
-function PlanView({ plan, onUpdate }: { plan: ActionPlan; onUpdate: (a: Action) => void }) {
+/** Tasks that carry out the production plan, so they wait for a manager to approve it. */
+const NEEDS_PLAN_APPROVAL = new Set(["rebalance_lines", "bridge_buy", "switch_schedule"]);
+
+type PlanApproval = { state: "approved" | "awaiting" | "none"; label: string | null };
+
+function approvalOf(view: PlanningView | null): PlanApproval | null {
+  if (!view) return null;
+  const approved = view.plans.find((p) => p.status === "APPROVED");
+  if (approved) return { state: "approved", label: approved.label };
+  const proposed = view.plans.find((p) => p.status === "PROPOSED");
+  return proposed ? { state: "awaiting", label: proposed.label } : { state: "none", label: null };
+}
+
+const slug = (d: string) => d.toLowerCase().replace(/[^a-z]+/g, "-").replace(/(^-|-$)/g, "");
+
+function PlanView({ plan, eventId, onUpdate }: { plan: ActionPlan; eventId: string; onUpdate: (a: Action) => void }) {
   const open = plan.actions.filter((a) => a.status !== "DONE").length;
+  // Only the approval status is read here; this does not run or change anything.
+  const planning = useLoad(() => api.planning(eventId), `planning|${eventId}`);
+  const approval = approvalOf(planning.data);
+  const present = DEPARTMENTS.filter((d) => plan.actions.some((a) => a.department === d.name));
+  const [filter, setFilter] = useState<Department | null>(null);
+
+  // A #engineering style hash opens on that department.
+  useEffect(() => {
+    const h = window.location.hash.slice(1);
+    const d = present.find((x) => slug(x.name) === h);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (d) setFilter(d.name);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function choose(d: Department | null) {
+    setFilter(d);
+    history.replaceState(null, "", `${window.location.pathname}${window.location.search}${d ? `#${slug(d)}` : ""}`);
+  }
+
+  const shown = filter ? present.filter((d) => d.name === filter) : present;
   return (
     <>
       <Card className="fade-in px-5 py-4">
@@ -129,19 +167,28 @@ function PlanView({ plan, onUpdate }: { plan: ActionPlan; onUpdate: (a: Action) 
         </div>
         <p className="mt-3 max-w-4xl text-[15px] leading-relaxed text-text">{plan.summary}</p>
       </Card>
-      <div className="grid gap-5 lg:grid-cols-2">
-        {DEPARTMENTS.map((d) => {
+
+      <nav aria-label="Departments" className="sticky top-0 z-20 -mx-1 flex gap-1.5 overflow-x-auto border-b border-border bg-bg/95 px-1 py-2 backdrop-blur">
+        <DeptChip label="All departments" count={plan.actions.length} open={open} active={!filter} onClick={() => choose(null)} />
+        {present.map((d) => {
           const items = plan.actions.filter((a) => a.department === d.name);
-          if (!items.length) return null;
+          return <DeptChip key={d.name} icon={d.icon} label={d.name} count={items.length}
+            open={items.filter((a) => a.status !== "DONE").length} active={filter === d.name} onClick={() => choose(d.name)} />;
+        })}
+      </nav>
+
+      <div className={cn("grid gap-5", !filter && "lg:grid-cols-2")}>
+        {shown.map((d) => {
+          const items = plan.actions.filter((a) => a.department === d.name);
           return (
-            <Card key={d.name} className="fade-in">
+            <Card key={d.name} id={slug(d.name)} className="fade-in scroll-mt-16">
               <div className="flex items-center gap-2.5 border-b border-border px-5 py-3.5">
                 <span className="grid size-8 place-items-center rounded-lg bg-primary-soft text-primary"><d.icon className="size-[18px]" aria-hidden /></span>
                 <h2 className="text-[15px] font-semibold">{d.name}</h2>
                 <span className="text-xs text-subtle">{items.length} action{items.length > 1 ? "s" : ""}</span>
               </div>
               <ul className="divide-y divide-border">
-                {items.map((a) => <ActionItem key={a.action_id} action={a} onUpdate={onUpdate} />)}
+                {items.map((a) => <ActionItem key={a.action_id} action={a} eventId={eventId} approval={approval} onUpdate={onUpdate} />)}
               </ul>
             </Card>
           );
@@ -151,7 +198,31 @@ function PlanView({ plan, onUpdate }: { plan: ActionPlan; onUpdate: (a: Action) 
   );
 }
 
-function ActionItem({ action, onUpdate }: { action: Action; onUpdate: (a: Action) => void }) {
+function DeptChip({ icon: Icon, label, count, open, active, onClick }: {
+  icon?: LucideIcon;
+  label: string;
+  count: number;
+  open: number;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={active}
+      className={cn("inline-flex h-10 shrink-0 items-center gap-2 rounded-full border px-3.5 text-[13px] font-medium transition-colors",
+        active ? "border-primary/30 bg-primary-soft text-primary" : "border-border bg-surface text-muted hover:bg-surface-muted hover:text-text")}>
+      {Icon && <Icon className="size-4" aria-hidden />}
+      {label}
+      <span className="num rounded-full bg-surface-muted px-1.5 text-[11px] text-text">{open} open · {count}</span>
+    </button>
+  );
+}
+
+function ActionItem({ action, eventId, approval, onUpdate }: {
+  action: Action;
+  eventId: string;
+  approval: PlanApproval | null;
+  onUpdate: (a: Action) => void;
+}) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function setStatus(status: ActionStatus) {
@@ -166,30 +237,62 @@ function ActionItem({ action, onUpdate }: { action: Action; onUpdate: (a: Action
     }
   }
   const done = action.status === "DONE";
+  const planLink = `/planning?event=${encodeURIComponent(eventId)}#strategies`;
+  const waits = NEEDS_PLAN_APPROVAL.has(action.rule) && approval && approval.state !== "approved";
+  const isApproval = action.rule === "approve_replan";
   return (
     <li className={cn("px-5 py-4", done && "opacity-60")}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
+          <span className="inline-flex items-center gap-1 font-medium text-text"><User className="size-3.5" aria-hidden /> {action.owner}</span>
           <Badge tone={action.priority === "HIGH" ? "critical" : action.priority === "MEDIUM" ? "warning" : "neutral"}>
             {action.priority === "HIGH" ? "High priority" : action.priority === "MEDIUM" ? "Medium priority" : "Low priority"}
           </Badge>
-          <h3 className={cn("mt-1.5 font-semibold text-text", done && "line-through")}>{action.title}</h3>
         </div>
         <label className="sr-only" htmlFor={`status-${action.action_id}`}>Status for {action.title}</label>
         <select id={`status-${action.action_id}`} value={action.status} disabled={saving}
           onChange={(e) => setStatus(e.target.value as ActionStatus)}
-          className="h-8 shrink-0 rounded-lg border border-border-strong bg-surface px-2 text-[13px] font-medium text-text">
+          className="h-9 shrink-0 rounded-lg border border-border-strong bg-surface px-2 text-[13px] font-medium text-text">
           {STATUS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
         </select>
       </div>
-      <p className="mt-1.5 text-sm leading-relaxed text-muted">{action.reason}</p>
-      <div className="mt-2.5 flex flex-wrap gap-1.5">
-        {action.facts.map((f) => <span key={f} className="num rounded-md bg-surface-muted px-2 py-0.5 text-xs text-text">{f}</span>)}
-      </div>
-      <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-subtle">
-        <span className="inline-flex items-center gap-1"><User className="size-3.5" aria-hidden /> {action.owner}</span>
-        {action.related_products.length > 0 && <span>Products: {action.related_products.join(", ")}</span>}
-      </div>
+
+      <p className="mt-2 text-[11px] font-semibold uppercase tracking-wide text-subtle">Next step</p>
+      <h3 className={cn("mt-0.5 font-semibold text-text", done && "line-through")}>{action.title}</h3>
+
+      {waits && (
+        <p className="mt-2 inline-flex flex-wrap items-center gap-1.5 rounded-lg bg-warning-soft px-2.5 py-1.5 text-xs text-warning">
+          <Hourglass className="size-3.5" aria-hidden />
+          {approval.state === "awaiting" ? `Waiting on production plan approval (${approval.label} proposed)` : "Waiting on a production plan to be proposed and approved"}
+          <Link href={planLink} className="font-medium underline">Production Plan</Link>
+        </p>
+      )}
+      {isApproval && approval && (
+        <p className={cn("mt-2 inline-flex flex-wrap items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs",
+          approval.state === "approved" ? "bg-success-soft text-success" : "bg-warning-soft text-warning")}>
+          {approval.state === "approved" ? <CircleCheck className="size-3.5" aria-hidden /> : <Hourglass className="size-3.5" aria-hidden />}
+          {approval.state === "approved" ? `Approved: ${approval.label}` : approval.state === "awaiting" ? `Awaiting approval: ${approval.label}` : "No plan proposed yet"}
+          <span className="opacity-80">· decide on</span>
+          <Link href={planLink} className="font-medium underline">Production Plan</Link>
+        </p>
+      )}
+
+      {action.facts.length > 0 && (
+        <div className="mt-2.5">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-subtle">Key facts</p>
+          <div className="mt-1 flex flex-wrap gap-1.5">
+            {action.facts.map((f) => <span key={f} className="num rounded-md bg-surface-muted px-2 py-0.5 text-xs text-text">{f}</span>)}
+          </div>
+        </div>
+      )}
+
+      <details className="group mt-2.5">
+        <summary className="cursor-pointer list-none text-xs font-medium text-primary hover:underline">
+          <span className="group-open:hidden">Why this step</span><span className="hidden group-open:inline">Hide reasoning</span>
+        </summary>
+        <p className="mt-1.5 text-sm leading-relaxed text-muted">{action.reason}</p>
+        {action.related_products.length > 0 && <p className="mt-1 text-xs text-subtle">Products: {action.related_products.join(", ")}</p>}
+      </details>
       {error && <p role="alert" className="mt-2 text-xs text-critical">{error}</p>}
     </li>
   );
