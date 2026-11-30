@@ -14,14 +14,14 @@ import {
   Truck,
   type LucideIcon,
 } from "lucide-react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Fragment, Suspense, useEffect, useState } from "react";
 
-import { Badge, Card, CardHeader, EmptyState, ErrorState, LoadingState, PageHeader, buttonVariants } from "@/components/ui";
+import { Badge, Card, CardHeader, ErrorState, LoadingState, PageHeader } from "@/components/ui";
 import { AgentFindings } from "@/features/agents/agent-findings";
 import { MarketSignalsCard } from "@/features/sourcing/market-signals";
 import { api } from "@/lib/api";
+import { NoEventSelected } from "@/components/event-gate";
 import { useCurrentEvent } from "@/lib/current-event";
 import { money, pct, qty } from "@/lib/format";
 import type { Scorecard, SourcingCandidate, SourcingTier, SourcingView, SupplierEvidence, WorkflowRun } from "@/lib/types";
@@ -62,8 +62,7 @@ function SourcingPage() {
   if (!eventId) {
     return (
       <div className="space-y-6">{header}
-        <Card><EmptyState icon={Scale} title="No change event selected" description="Analyze a component change to evaluate alternative sources."
-          actions={<Link href="/events/new" className={buttonVariants()}>Analyze a Change</Link>} /></Card>
+        <NoEventSelected icon={Scale} description="Analyze a component change to evaluate alternative sources." />
       </div>
     );
   }

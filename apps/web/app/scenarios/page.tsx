@@ -9,6 +9,7 @@ import { Button, Card, CardHeader, EmptyState, ErrorState, LoadingState, PageHea
 import { ScenarioControls, formFromInputs, toFraction, type ScenarioForm } from "@/features/scenarios/scenario-controls";
 import { ScenarioResults } from "@/features/scenarios/scenario-results";
 import { api, errorMessage } from "@/lib/api";
+import { NoEventSelected } from "@/components/event-gate";
 import { useCurrentEvent } from "@/lib/current-event";
 import { pct } from "@/lib/format";
 import type { ScenarioResult } from "@/lib/types";
@@ -17,7 +18,11 @@ import { cn } from "@/lib/utils";
 
 async function loadContext(eventId: string) {
   const [event, reference] = await Promise.all([api.event(eventId), api.reference()]);
-  const analysis = event.latest_analysis_id ? await api.impact(eventId) : await api.analyze(eventId);
+  // Opening a page never starts an analysis; only the Analyze Impact button does.
+  if (!event.latest_analysis_id) {
+    throw new Error(`${eventId} has not been analyzed yet. Open it in Impact Analysis and click Analyze Impact first.`);
+  }
+  const analysis = await api.impact(eventId);
   const history = await api.scenarios(eventId);
   return { event, reference, analysis, history };
 }
@@ -55,11 +60,7 @@ function Simulator() {
 
   if (!eventId) {
     return (
-      <Card>
-        <EmptyState icon={SlidersHorizontal} title="No change event selected"
-          description="Scenarios are modelled on the products affected by a change event. Load the demo scenario or analyze a change first."
-          actions={<Link href="/events/new" className={buttonVariants()}>Analyze a Change</Link>} />
-      </Card>
+      <NoEventSelected icon={SlidersHorizontal} description="Scenarios are modelled on the products affected by a change event. Analyze a change first." />
     );
   }
   if (ctx.loading || (!form && !ctx.error)) return <Card><LoadingState label="Loading scenario inputs…" /></Card>;

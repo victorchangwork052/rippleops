@@ -1,16 +1,16 @@
 "use client";
 
 import { Bot, ListTree, Play, RotateCcw } from "lucide-react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 
-import { Badge, Button, Card, CardHeader, EmptyState, ErrorState, LoadingState, PageHeader, buttonVariants } from "@/components/ui";
+import { Badge, Button, Card, CardHeader, EmptyState, ErrorState, LoadingState, PageHeader } from "@/components/ui";
 import { AgentBoard, TOOL_LABEL } from "@/features/agents/agent-board";
 import { AgentRunLive, ModeBadge } from "@/features/agents/agent-run-live";
 import { GuardrailCounter, GuardrailLog } from "@/features/agents/guardrail-log";
 import { RunInsights } from "@/features/agents/run-insights";
 import { api } from "@/lib/api";
+import { NoEventSelected } from "@/components/event-gate";
 import { useCurrentEvent } from "@/lib/current-event";
 import type { AgentStep, WorkflowRun } from "@/lib/types";
 import { useLoad } from "@/lib/use-load";
@@ -47,8 +47,7 @@ function AgentsPage() {
   if (!eventId) {
     return (
       <div className="space-y-6">{header}
-        <Card><EmptyState icon={Bot} title="No change event selected" description="Analyze a change to see the agents at work."
-          actions={<Link href="/events/new" className={buttonVariants()}>Analyze a Change</Link>} /></Card>
+        <NoEventSelected icon={Bot} description="Analyze a change to see the agents at work." />
       </div>
     );
   }

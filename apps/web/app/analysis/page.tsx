@@ -10,6 +10,7 @@ import {
   GitBranch,
   ListChecks,
   Network,
+  Play,
   Radio,
   TriangleAlert,
   Warehouse,
@@ -20,10 +21,11 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 
 import {
   ApprovalBadge,
+  Button,
+  EmptyState,
   Badge,
   Card,
   CardHeader,
-  EmptyState,
   ErrorState,
   KpiCard,
   LoadingState,
@@ -34,7 +36,8 @@ import { AiExplanation } from "@/features/assistant/ai-explanation";
 import { BomGraph, type GraphSelection } from "@/features/impact/bom-graph";
 import { ProductPanel } from "@/features/impact/product-panel";
 import { ProductTable } from "@/features/impact/product-table";
-import { api } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
+import { NoEventSelected } from "@/components/event-gate";
 import { useCurrentEvent } from "@/lib/current-event";
 import { EVENT_TYPE_LABEL, TRACE_METHOD_LABEL, date, days, money, moneyCompact, pts, signedPct } from "@/lib/format";
 import type { ChangeEvent, ImpactAnalysis, RiskLevel } from "@/lib/types";
@@ -43,10 +46,10 @@ import { cn } from "@/lib/utils";
 
 const RISK_RANK: RiskLevel[] = ["CRITICAL", "HIGH", "MEDIUM", "LOW"];
 
-async function loadWorkspace(eventId: string): Promise<{ event: ChangeEvent; analysis: ImpactAnalysis }> {
+// Opening a page never starts an analysis; only the Analyze Impact button does.
+async function loadWorkspace(eventId: string): Promise<{ event: ChangeEvent; analysis: ImpactAnalysis | null }> {
   const event = await api.event(eventId);
-  const analysis = event.latest_analysis_id ? await api.impact(eventId) : await api.analyze(eventId);
-  return { event, analysis };
+  return { event, analysis: event.latest_analysis_id ? await api.impact(eventId) : null };
 }
 
 function Workspace() {
@@ -65,11 +68,7 @@ function Workspace() {
 
   if (!eventId) {
     return (
-      <Card>
-        <EmptyState icon={Network} title="No change event selected"
-          description="Upload a supplier notice or load the demo scenario to see how RippleOps maps business impact."
-          actions={<Link href="/events/new" className={buttonVariants()}>Analyze a Change</Link>} />
-      </Card>
+      <NoEventSelected icon={Network} description="Upload a supplier notice or use the demo notice to see how RippleOps maps business impact." />
     );
   }
   if (ws.loading) return <Card><LoadingState label="Tracing dependencies and calculating impact…" /></Card>;
@@ -79,7 +78,35 @@ function Workspace() {
   }
 
   const { event, analysis } = ws.data;
+  if (!analysis) return <NotAnalyzed event={event} onAnalyzed={(a) => ws.setData({ event, analysis: a })} />;
   return <WorkspaceView event={event} analysis={analysis} selection={selection} onSelect={setSelection} />;
+}
+
+function NotAnalyzed({ event, onAnalyzed }: { event: ChangeEvent; onAnalyzed: (a: ImpactAnalysis) => void }) {
+  const [running, setRunning] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function analyze() {
+    setRunning(true);
+    setError(null);
+    try {
+      onAnalyzed(await api.analyze(event.event_id));
+    } catch (err) {
+      setError(errorMessage(err));
+      setRunning(false);
+    }
+  }
+  return (
+    <Card>
+      <EmptyState icon={Network} title={`${event.event_id} has not been analyzed yet`}
+        description={event.analyzable
+          ? "Run the impact analysis to trace affected products and calculate exposure."
+          : "This is a monitoring signal without an affected part. Model it in the Scenario Simulator instead."}
+        actions={event.analyzable
+          ? <Button onClick={analyze} disabled={running}><Play aria-hidden /> {running ? "Analyzing…" : "Analyze Impact"}</Button>
+          : <Link href="/events" className={buttonVariants({ variant: "secondary" })}>Back to events</Link>} />
+      {error && <div className="px-5 pb-5"><ErrorState message={error} /></div>}
+    </Card>
+  );
 }
 
 function WorkspaceView({ event, analysis, selection, onSelect }: {

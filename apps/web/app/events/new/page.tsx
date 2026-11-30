@@ -135,7 +135,7 @@ export default function NewEventPage() {
         <ModeCard icon={CloudUpload} title="Upload Supplier Notice" text="PDF, TXT, or DOCX up to 2 MB" active={mode === "upload"}
           onClick={() => { setMode("upload"); setFields(null); setParsed(null); setParseError(null); }} />
         <ModeCard icon={PenLine} title="Enter Change Manually" text="Type the part and dates yourself" active={mode === "manual"} onClick={chooseManual} />
-        <ModeCard icon={FileText} title="Use Demo Notice" text="NovaChip MCU-X100 discontinuation" active={mode === "demo"} onClick={chooseDemo} />
+        <ModeCard icon={FileText} title="Preview Demo Notice" text="NovaChip MCU-X100 discontinuation · read-only preview" active={mode === "demo"} onClick={chooseDemo} />
       </div>
 
       {mode === "upload" && !fields && (
@@ -144,7 +144,7 @@ export default function NewEventPage() {
 
       {mode === "demo" && noticeText && (
         <Card>
-          <CardHeader icon={FileText} title="Supplier notice" description="novachip_mcu_x100_eol_notice.txt" />
+          <CardHeader icon={FileText} title="Supplier notice" description="novachip_mcu_x100_eol_notice.txt · preview only, nothing is created yet" />
           <pre className="max-h-56 overflow-y-auto whitespace-pre-wrap px-5 py-4 font-sans text-[13px] leading-relaxed text-muted">{noticeText}</pre>
         </Card>
       )}
@@ -285,7 +285,8 @@ function ExtractedFields({ fields, parsed, onChange, submitting, submitError, on
           <ErrorState title="We couldn't create this event" message={submitError}
             action={<Button type="button" variant="secondary" size="sm" onClick={onUseDemoData}>Use Extracted Demo Data</Button>} />
         )}
-        <div className="flex justify-end border-t border-border pt-4">
+        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4">
+          <p className="text-xs text-subtle">Nothing is created until you click Analyze Impact. It creates a new event and runs the agents.</p>
           <Button type="submit" size="lg" disabled={submitting || !fields.part_id.trim()}>
             <Play aria-hidden /> {submitting ? "Starting analysis…" : "Analyze Impact"}
           </Button>

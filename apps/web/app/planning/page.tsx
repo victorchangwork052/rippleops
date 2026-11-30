@@ -1,16 +1,16 @@
 "use client";
 
 import { CalendarRange, CircleCheck, Cpu, Factory, ThumbsDown, ThumbsUp, TrendingUp, UserCheck } from "lucide-react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 
-import { Badge, Button, Card, CardHeader, EmptyState, ErrorState, LoadingState, PageHeader, buttonVariants, inputClass } from "@/components/ui";
+import { Badge, Button, Card, CardHeader, EmptyState, ErrorState, LoadingState, PageHeader, inputClass } from "@/components/ui";
 import { AgentFindings } from "@/features/agents/agent-findings";
 import { ForecastChart, LineHeatmap, RunwayChart, changedCells, weekLabel } from "@/features/planning/charts";
 import { LtbCard } from "@/features/planning/ltb-card";
 import { STRATEGY_META, StrategyCards, StrategySkeleton, TradeoffChart, WhyThisPlan, sortStrategies } from "@/features/planning/strategy-compare";
 import { api, errorMessage } from "@/lib/api";
+import { NoEventSelected } from "@/components/event-gate";
 import { useCurrentEvent } from "@/lib/current-event";
 import { pct, qty } from "@/lib/format";
 import type { PlanningView, ProductionPlan, WorkflowRun } from "@/lib/types";
@@ -40,8 +40,7 @@ function PlanningPage() {
   if (!eventId) {
     return (
       <div className="space-y-6">{header}
-        <Card><EmptyState icon={Factory} title="No change event selected" description="Analyze a component change to re-plan production around it."
-          actions={<Link href="/events/new" className={buttonVariants()}>Analyze a Change</Link>} /></Card>
+        <NoEventSelected icon={Factory} description="Analyze a component change to re-plan production around it." />
       </div>
     );
   }

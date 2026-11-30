@@ -17,9 +17,10 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 
-import { Badge, Button, Card, EmptyState, ErrorState, LoadingState, PageHeader, buttonVariants } from "@/components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, LoadingState, PageHeader } from "@/components/ui";
 import { GroundingBadge, SourceBadge } from "@/features/assistant/ai-badges";
 import { api, errorMessage } from "@/lib/api";
+import { NoEventSelected } from "@/components/event-gate";
 import { useCurrentEvent } from "@/lib/current-event";
 import type { Action, ActionPlan, ActionStatus, Department } from "@/lib/types";
 import { useLoad } from "@/lib/use-load";
@@ -75,11 +76,7 @@ function ActionsView() {
 
   if (!eventId) {
     return (
-      <Card>
-        <EmptyState icon={ListChecks} title="No change event selected"
-          description="Analyze a change first; RippleOps then turns the results into a cross-functional plan."
-          actions={<Link href="/events/new" className={buttonVariants()}>Analyze a Change</Link>} />
-      </Card>
+      <NoEventSelected icon={ListChecks} description="Analyze a change first; RippleOps then turns the results into a cross-functional plan." />
     );
   }
 
