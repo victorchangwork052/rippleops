@@ -5,6 +5,7 @@ import {
   ArrowDown,
   ArrowUp,
   CircleDollarSign,
+  GitCompareArrows,
   Lightbulb,
   Minus,
   ScatterChart as ScatterIcon,
@@ -28,7 +29,7 @@ import {
 
 import { GroundedText, SourceTags } from "@/components/grounded-text";
 import { Badge, Card, CardHeader } from "@/components/ui";
-import { pct, qty } from "@/lib/format";
+import { money0, pct, qty } from "@/lib/format";
 import type { NumberReference, PlanKpis, PlanStatus, PlanStrategy, ProductionPlan } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -143,6 +144,7 @@ function StrategyCard({ plan, all, selected, byGemini, onSelect, onKey }: {
           // the others against the largest of the three plans. The BEST tag and deltas carry the comparison.
           const scale = kpi.key === "fill" ? 1 : Math.max(...values.map(Math.abs));
           const width = scale > 0 ? Math.min(100, (100 * Math.max(0, v)) / scale) : 0;
+          const unmet = kpi.key === "fill" ? affectedUnmet(plan) : 0;
           return (
             <div key={kpi.key}>
               <div className="flex items-baseline justify-between gap-2">
@@ -159,6 +161,9 @@ function StrategyCard({ plan, all, selected, byGemini, onSelect, onKey }: {
                 </div>
                 <Delta d={v - kpi.get(plan.baseline)} kpi={kpi} />
               </div>
+              {unmet > 0 && kpi.value(v) === "100.0%" && (
+                <p className="num mt-1 text-[11px] text-warning">Rounded: {qty(unmet)} unit{unmet === 1 ? "" : "s"} still unmet</p>
+              )}
             </div>
           );
         })}
@@ -169,6 +174,128 @@ function StrategyCard({ plan, all, selected, byGemini, onSelect, onKey }: {
         {qty(plan.optimized.work_orders_changed)} work orders changed · {plan.plan_id}
       </p>
     </div>
+  );
+}
+
+/** Units of affected products not built within the horizon. */
+function affectedUnmet(plan: ProductionPlan): number {
+  return Math.round(plan.products.filter((p) => p.affected).reduce((a, p) => a + p.unmet, 0));
+}
+
+const signedMoney = (x: number) => `${sign(Math.round(x))}${money0(Math.abs(Math.round(x)))}`;
+
+interface DiffRow {
+  label: string;
+  /** Exact value for one plan. */
+  exact: (p: ProductionPlan) => string;
+  /** Difference against the reference plan, or null when there is none. */
+  diff: (p: ProductionPlan, ref: ProductionPlan) => string | null;
+}
+
+const diffOf = (get: (p: ProductionPlan) => number, fmt: (x: number) => string, eps = 0.5) =>
+  (p: ProductionPlan, ref: ProductionPlan) => {
+    const d = get(p) - get(ref);
+    return Math.abs(d) < eps ? null : fmt(d);
+  };
+
+const bridge = (p: ProductionPlan) => p.inputs.bridge_buy_qty ?? 0;
+
+const DIFF_ROWS: DiffRow[] = [
+  { label: "Fill rate (affected)",
+    exact: (p) => `${pct(p.optimized.affected_fill_rate, 2)} · ${qty(affectedUnmet(p))} unmet`,
+    diff: diffOf((p) => p.optimized.affected_fill_rate, signedPts, 0.00005) },
+  { label: "Gross margin", exact: (p) => money0(p.optimized.gross_margin), diff: diffOf((p) => p.optimized.gross_margin, signedMoney) },
+  { label: "Late unit-weeks", exact: (p) => qty(p.optimized.late_unit_weeks), diff: diffOf((p) => p.optimized.late_unit_weeks, signedQty) },
+  { label: "Units moved", exact: (p) => qty(p.optimized.units_moved), diff: diffOf((p) => p.optimized.units_moved, signedQty) },
+  { label: "Bridge buy", exact: (p) => `${qty(bridge(p))} units`, diff: diffOf(bridge, (d) => `${signedQty(d)} units`) },
+  { label: "Work orders changed", exact: (p) => qty(p.optimized.work_orders_changed),
+    diff: diffOf((p) => p.optimized.work_orders_changed, signedQty) },
+];
+
+/** One sentence per alternative: what it gains and gives up against the reference plan. */
+function takeaway(p: ProductionPlan, ref: ProductionPlan): string {
+  const parts: string[] = [];
+  const m = p.optimized.gross_margin - ref.optimized.gross_margin;
+  if (Math.abs(m) >= 50) parts.push(`about $${(Math.abs(m) / 1000).toFixed(1)}K ${m > 0 ? "more" : "less"} margin`);
+  const l = p.optimized.late_unit_weeks - ref.optimized.late_unit_weeks;
+  if (Math.abs(l) >= 0.5) parts.push(`${qty(Math.abs(l))} ${l > 0 ? "more" : "fewer"} late unit-weeks`);
+  const u = p.optimized.units_moved - ref.optimized.units_moved;
+  if (Math.abs(u) >= 0.5) parts.push(`${qty(Math.abs(u))} ${u > 0 ? "more" : "fewer"} units moved`);
+  const f = p.optimized.affected_fill_rate - ref.optimized.affected_fill_rate;
+  if (Math.abs(f) >= 0.0005) parts.push(`${Math.abs(f * 100).toFixed(1)} pts ${f > 0 ? "higher" : "lower"} fill`);
+  const b = bridge(p) - bridge(ref);
+  if (b) parts.push(`${qty(Math.abs(b))} ${b > 0 ? "more" : "fewer"} bridge-buy units`);
+  return parts.length ? parts.join(", ") : "the same results";
+}
+
+/**
+ * Exact values and differences against the recommended plan, so trade-offs that the
+ * rounded card figures hide (two plans both at 100.0% and $2.34M) are visible.
+ */
+export function PlanDifferences({ plans }: { plans: ProductionPlan[] }) {
+  const ref = plans.find((p) => p.recommended) ?? plans[0];
+  if (!ref) return null;
+  const others = plans.filter((p) => p.plan_id !== ref.plan_id);
+  const refTitle = STRATEGY_META[ref.strategy].title;
+  return (
+    <Card>
+      <CardHeader icon={GitCompareArrows} title="How the plans differ"
+        description={`Exact figures; each alternative is compared with ${refTitle}${ref.recommended ? ", the recommended plan" : ""}`} />
+      <ul className="space-y-1.5 border-b border-border px-5 py-3 text-sm text-text">
+        {others.map((p) => (
+          <li key={p.plan_id}>
+            <span className="font-semibold">{STRATEGY_META[p.strategy].title}</span>{" "}
+            <span className="text-muted">vs {refTitle}:</span> {takeaway(p, ref)}.
+          </li>
+        ))}
+      </ul>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[640px] text-sm">
+          <thead className="bg-surface-muted text-left text-xs font-medium text-muted">
+            <tr>
+              <th scope="col" className="px-5 py-2">Measure</th>
+              {plans.map((p) => (
+                <th key={p.plan_id} scope="col" className="px-3 py-2 text-right">
+                  {STRATEGY_META[p.strategy].title}
+                  {p.plan_id === ref.plan_id && <span className="font-normal text-subtle"> · reference</span>}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {DIFF_ROWS.map((r) => (
+              <tr key={r.label} className="border-t border-border">
+                <th scope="row" className="px-5 py-2 text-left text-xs font-medium text-muted">{r.label}</th>
+                {plans.map((p) => (
+                  <td key={p.plan_id} className="num px-3 py-2 text-right text-text">
+                    {r.exact(p)}
+                    {p.plan_id !== ref.plan_id && <span className="block text-xs text-subtle">{r.diff(p, ref) ?? "same"}</span>}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <dl className="grid gap-3 border-t border-border px-5 py-3.5 text-xs leading-relaxed text-muted md:grid-cols-2">
+        <div>
+          <dt className="font-semibold text-text">Fill rate is not on-time delivery</dt>
+          <dd>Fill rate is the share of affected demand built within the 13 weeks, even if late. How late shows in late unit-weeks.</dd>
+        </div>
+        <div>
+          <dt className="font-semibold text-text">Late unit-weeks</dt>
+          <dd>Units late × weeks late, added up. 1 unit 3 weeks late = 3; 100 units 2 weeks late = 200. Units never built count every week to the end.</dd>
+        </div>
+        <div>
+          <dt className="font-semibold text-text">Units moved</dt>
+          <dd>Units built in a different week or on a different line than scheduled: the re-planning work the plant has to do.</dd>
+        </div>
+        <div>
+          <dt className="font-semibold text-text">Bridge buy</dt>
+          <dd>Extra broker stock of the old part, bought at a premium; the premium is already taken out of gross margin.</dd>
+        </div>
+      </dl>
+    </Card>
   );
 }
 

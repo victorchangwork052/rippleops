@@ -9,7 +9,7 @@ import { AgentFindings } from "@/features/agents/agent-findings";
 import { ForecastChart, LineHeatmap, RunwayChart, changedCells, weekLabel } from "@/features/planning/charts";
 import { SECTION_ANCHOR, SectionNav } from "@/components/section-nav";
 import { LtbCard } from "@/features/planning/ltb-card";
-import { STRATEGY_META, StrategyCards, StrategySkeleton, TradeoffChart, WhyThisPlan, sortStrategies } from "@/features/planning/strategy-compare";
+import { STRATEGY_META, PlanDifferences, StrategyCards, StrategySkeleton, TradeoffChart, WhyThisPlan, sortStrategies } from "@/features/planning/strategy-compare";
 import { api, errorMessage } from "@/lib/api";
 import { NoEventSelected } from "@/components/event-gate";
 import { useCurrentEvent } from "@/lib/current-event";
@@ -77,6 +77,7 @@ function PlanningBody({ header, view, run, selected, setSelected, onRefresh }: {
       ]} />
       <section id="strategies" aria-label="Strategy comparison" className={cn("space-y-5", SECTION_ANCHOR)}>
         <StrategyCards plans={strategies} selected={plan.plan_id} onSelect={setSelected} byGemini={byGemini} />
+        <PlanDifferences plans={strategies} />
         <div className="grid gap-5 xl:grid-cols-[1fr_1.1fr]">
           <TradeoffChart plans={strategies} selected={plan.plan_id} onSelect={setSelected} />
           <WhyThisPlan plans={strategies} references={view.recommendation_references} byGemini={byGemini} />
