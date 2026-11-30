@@ -14,6 +14,7 @@ from collections.abc import Callable
 from typing import Any
 
 from app.services import planning
+from app.services.ltb import risk_key as ltb_risk_key
 from app.services.response import EventContext
 
 BRIDGE_LOT = 500  # broker quantities are rounded up to this lot size
@@ -232,13 +233,21 @@ class WorkflowTools:
     def recommend_last_time_buy(self) -> dict:
         """Three last-time-buy quantities for the affected component (Conservative / Base / Protective,
         from the low / base / high demand forecast), each with purchase cost, write-off if demand comes in
-        low, lost margin if demand comes in high, and weeks of coverage."""
+        low, lost margin if demand comes in high, and weeks of coverage. The quantities share the proposed
+        production plan's assumptions: its component use and bridge buy cover its 13 weeks, and products
+        switch to the alternative when approved or qualified. The contingency is the extra needed if
+        validation fails; it is not part of any option."""
         r = self.ctx.ltb()
+        validation = sorted({p.switch_date for p in r.products if p.reason == "VALIDATION" and p.switch_date})
         return {
             "part": r.part_id, "last_time_buy_date": r.last_time_buy_date, "days_remaining": r.days_remaining,
             "on_hand": r.on_hand, "lot_size": r.lot_size, "unit_price": r.unit_price, "assumption": r.assumption,
+            "basis_plan_id": r.basis_plan_id, "plan_use": r.plan_use, "bridge_supply": r.bridge_supply,
+            "validation_complete": validation[-1] if validation else None,
+            "products_in_validation": [p.product_id for p in r.products if p.reason == "VALIDATION"],
+            "contingency_if_validation_fails": r.contingency_quantity,
             "options": [o.model_dump(exclude={"label", "demand_case"}) for o in r.options],
-            "lowest_risk_option": min(r.options, key=lambda o: (o.write_off_cost + o.lost_margin, o.quantity)).key,
+            "lowest_risk_option": min(r.options, key=ltb_risk_key).key,
             "headline": " / ".join(f"{o.label} {o.quantity:,}" for o in r.options) + f" units of {r.part_id}",
         }
 
@@ -314,8 +323,12 @@ def choose_strategy(call: Callable[..., dict], bridge_buy_qty: int) -> tuple[str
 def _ltb_sentence(ctx: EventContext) -> str:
     r = ctx.store.ltb.get(ctx.event_id)
     pick = next((o for o in r.options if o.key == r.recommended), None) if r else None
-    if not pick or not pick.quantity:
+    if not pick:
         return ""
+    if not pick.quantity:
+        tail = (f"; keep a {r.contingency_quantity:,}-unit contingency in case validation fails"
+                if r.contingency_quantity else "")
+        return f" No last-time buy of {r.part_id} is needed beyond on-hand and bridge stock{tail}."
     return f" Recommended last-time buy: {pick.quantity:,} units of {r.part_id} ({pick.label.lower()} option)."
 
 

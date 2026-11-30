@@ -92,11 +92,35 @@ def candidate_actions(event: ChangeEventOut, analysis: ImpactAnalysis, scenario:
             department="Procurement", priority="HIGH" if cov < 90 else "MEDIUM", rule="ltb_allocation",
             title=f"Place a last-time buy of {pick.quantity:,} units of {part}",
             reason=(f"Current inventory covers only {cov} days. The {pick.label.lower()} option buys "
-                    f"{pick.quantity:,} units ({_usd(pick.purchase_cost)}) in lots of {ltb.lot_size:,} to cover "
-                    f"products without an approved alternative until end of production. {ltb.rationale}"),
+                    f"{pick.quantity:,} units ({_usd(pick.purchase_cost)}) in lots of {ltb.lot_size:,} for what "
+                    f"the production plan and the products still on {part} need beyond on-hand and bridge stock. "
+                    f"{ltb.rationale}"),
             facts=[f"Inventory coverage: {cov} days", f"Last-time-buy quantity: {pick.quantity:,} units",
-                   f"Purchase cost: {_usd(pick.purchase_cost)}", f"Last time buy: {_d(event.last_time_buy_date)}"],
+                   f"Purchase cost: {_usd(pick.purchase_cost)}", f"Last time buy: {_d(event.last_time_buy_date)}"]
+                  + ([f"Contingency if validation fails: {ltb.contingency_quantity:,} units"]
+                     if ltb.contingency_quantity else []),
             related=[]))
+    elif pick:
+        # The plan's on-hand and bridge stock cover the need; the open risk is validation failing.
+        validating = [p for p in ltb.products if p.reason == "VALIDATION"]
+        done = max((date.fromisoformat(p.switch_date) for p in validating if p.switch_date), default=None)
+        out.append(dict(
+            department="Procurement", priority="HIGH" if ltb.contingency_quantity else "MEDIUM",
+            rule="ltb_allocation",
+            title=(f"Hold the last-time buy of {part}; keep {ltb.contingency_quantity:,} units ready if validation "
+                   f"fails" if ltb.contingency_quantity else f"No last-time buy of {part} needed"),
+            reason=(f"Current inventory covers only {cov} days, but "
+                    + (f"on-hand and bridge stock cover what {ltb.basis_plan_id} uses"
+                       if ltb.basis_plan_id else "on-hand stock covers the need until products switch")
+                    + f", and products switch to {alt} as approved or qualified. "
+                    + (f"If validation of {', '.join(p.product_id for p in validating)} fails"
+                       f"{f' (switch planned from {_d(done)})' if done else ''}, they stay on {part} and need "
+                       f"{ltb.contingency_quantity:,} more units, to order by {_d(event.last_time_buy_date)}."
+                       if ltb.contingency_quantity else "")),
+            facts=[f"Inventory coverage: {cov} days", "Last-time-buy quantity: 0 units",
+                   f"Contingency if validation fails: {ltb.contingency_quantity:,} units",
+                   f"Last time buy: {_d(event.last_time_buy_date)}"],
+            related=[p.product_id for p in validating]))
     else:
         out.append(dict(
             department="Procurement", priority="HIGH" if cov < 90 else "MEDIUM", rule="ltb_allocation",

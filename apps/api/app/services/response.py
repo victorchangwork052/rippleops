@@ -213,11 +213,23 @@ class EventContext:
     def proposed_plan(self) -> ProductionPlan | None:
         return proposed_plan(self.store, self.event_id)
 
+    def ltb_basis_plan(self) -> ProductionPlan | None:
+        """The plan the last-time buy shares assumptions with: approved, else proposed, else recommended."""
+        plans = self.store.event_plans(self.event_id)
+        for status in ("APPROVED", "PROPOSED"):
+            hit = next((p for p in plans if p.status == status), None)
+            if hit:
+                return hit
+        return next((p for p in self.strategies() if p.recommended), None)
+
     def ltb(self) -> LastTimeBuy:
-        """Last-time-buy options; the deterministic recommendation until an agent chooses one."""
-        if self.event_id not in self.store.ltb:
+        """Last-time-buy options, based on the plan the event is working to; the deterministic
+        recommendation until an agent chooses one. Recalculated when that plan changes."""
+        basis = self.ltb_basis_plan()
+        cached = self.store.ltb.get(self.event_id)
+        if cached is None or cached.basis_plan_id != (basis.plan_id if basis else None):
             self.store.ltb[self.event_id] = ltb_service.recommend(
-                self.repo, self.part_id, self.alternative(), self.forecast(), self.event.last_time_buy_date)
+                self.repo, self.part_id, self.alternative(), self.forecast(), self.event.last_time_buy_date, basis)
         return self.store.ltb[self.event_id]
 
     def choose_ltb(self, option: LtbOptionKey, rationale: str) -> LastTimeBuy:

@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarClock, PackageCheck, Sparkles } from "lucide-react";
+import { CalendarClock, PackageCheck, Sparkles, TriangleAlert } from "lucide-react";
 
 import { Badge, Card, CardHeader } from "@/components/ui";
 import { date, money0, qty } from "@/lib/format";
@@ -12,7 +12,6 @@ const CASE_LABEL = { low: "Low demand", base: "Forecast demand", high: "High dem
 /** Three last-time-buy quantities with their write-off vs. shortage risk; the recommended one is marked. */
 export function LtbCard({ ltb }: { ltb: LastTimeBuy }) {
   const maxRisk = Math.max(1, ...ltb.options.map((o) => o.write_off_cost + o.lost_margin));
-  const endOfProduction = ltb.products.filter((p) => p.reason === "END_OF_PRODUCTION").map((p) => p.product_id);
   return (
     <Card>
       <CardHeader icon={PackageCheck} title={`Last-time buy: ${ltb.part_id}`}
@@ -23,6 +22,7 @@ export function LtbCard({ ltb }: { ltb: LastTimeBuy }) {
             <CalendarClock aria-hidden /> {qty(ltb.days_remaining)} days from {date(ltb.as_of)} baseline · buy by {date(ltb.last_time_buy_date)}
           </Badge>
         ) : <Badge tone="neutral">No last-time-buy date</Badge>} />
+      <SwitchSummary ltb={ltb} />
       <div className="grid gap-3 p-4 md:grid-cols-3">
         {ltb.options.map((o) => {
           const rec = o.key === ltb.recommended;
@@ -60,8 +60,92 @@ export function LtbCard({ ltb }: { ltb: LastTimeBuy }) {
         <p className="text-sm text-text">
           <span className="font-medium">{ltb.method === "agent" ? "Production Planner: " : "Lowest combined risk: "}</span>{ltb.rationale}
         </p>
-        <p className="text-xs text-subtle">{ltb.assumption}{endOfProduction.length ? ` (${endOfProduction.join(", ")})` : ""}</p>
       </div>
+      <AssumptionDetails ltb={ltb} />
     </Card>
+  );
+}
+
+/** Which products switch when, and how the buy relates to the production plan, in two short lines. */
+function SwitchSummary({ ltb }: { ltb: LastTimeBuy }) {
+  const alt = ltb.alternative_part_id ?? "the alternative";
+  const now = ltb.products.filter((p) => p.reason === "APPROVED_ALTERNATIVE");
+  const validating = ltb.products.filter((p) => p.reason === "VALIDATION");
+  const staying = ltb.products.filter((p) => p.reason === "END_OF_PRODUCTION");
+  const qualified = validating.map((p) => p.switch_date).filter((d): d is string => !!d).sort().at(-1) ?? null;
+  const contingency = ltb.contingency_quantity ?? 0;
+  return (
+    <div className="space-y-2 border-b border-border px-5 py-3 text-sm text-text">
+      <p>
+        <span className="font-medium">Switch timing:</span>{" "}
+        {now.length > 0 && <>{now.length} products can move to {alt} now (approved). </>}
+        {validating.length > 0 && <>{validating.map((p) => p.product_id).join(", ")} move once validation passes (planned from {date(qualified)}). </>}
+        {staying.length > 0 && <>{staying.map((p) => p.product_id).join(", ")} stay on {ltb.part_id} to end of production.</>}
+      </p>
+      {ltb.basis_plan_id ? (
+        <p className="text-muted">
+          Same assumptions as {ltb.basis_plan_id}: its {qty(ltb.plan_use ?? 0)} units of {ltb.part_id} through{" "}
+          {date(ltb.plan_end)} come from {qty(ltb.on_hand)} on hand{ltb.bridge_supply ? ` + ${qty(ltb.bridge_supply)} bridge buy` : ""},
+          so the buy only covers need beyond that.
+        </p>
+      ) : (
+        <p className="text-muted">No production plan yet: the need is counted from the baseline date against on-hand stock.</p>
+      )}
+      {contingency > 0 && (
+        <p className="flex items-start gap-2 rounded-lg bg-warning-soft px-3 py-2 text-xs text-warning">
+          <TriangleAlert className="mt-px size-3.5 shrink-0" aria-hidden />
+          <span>
+            <span className="font-semibold">If validation fails: +{qty(contingency)} units</span> ({money0(contingency * ltb.unit_price)}),
+            because those products would stay on {ltb.part_id} to end of production. Not included in the options below;
+            the switch is planned for {date(qualified)}, so the outcome is known before the {date(ltb.last_time_buy_date)} buy deadline.
+          </span>
+        </p>
+      )}
+    </div>
+  );
+}
+
+const SWITCH_LABEL = { APPROVED_ALTERNATIVE: "Now (approved)", VALIDATION: "After validation", END_OF_PRODUCTION: "Stays to end of production" } as const;
+
+/** Per-product need behind the three options, folded away by default. */
+function AssumptionDetails({ ltb }: { ltb: LastTimeBuy }) {
+  return (
+    <details className="group border-t border-border">
+      <summary className="cursor-pointer list-none px-5 py-2.5 text-xs font-medium text-primary hover:underline">
+        <span className="group-open:hidden">Show assumptions and per-product need</span>
+        <span className="hidden group-open:inline">Hide assumptions</span>
+      </summary>
+      <div className="space-y-2 px-5 pb-4">
+        <p className="text-xs text-muted">{ltb.assumption}</p>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[620px] text-xs">
+            <thead className="bg-surface-muted text-left text-muted">
+              <tr>
+                <th scope="col" className="px-3 py-1.5 font-medium">Product</th>
+                <th scope="col" className="px-3 py-1.5 font-medium">Switches</th>
+                <th scope="col" className="px-3 py-1.5 font-medium">Uses {ltb.part_id} until</th>
+                <th scope="col" className="px-3 py-1.5 text-right font-medium">In the plan</th>
+                <th scope="col" className="px-3 py-1.5 text-right font-medium">Need (low / base / high)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ltb.products.map((p) => (
+                <tr key={p.product_id} className="num border-t border-border">
+                  <td className="px-3 py-1.5 font-medium text-text">{p.product_id}</td>
+                  <td className="px-3 py-1.5 text-text">{SWITCH_LABEL[p.reason]}{p.reason === "VALIDATION" && p.switch_date ? `, ${date(p.switch_date)}` : ""}</td>
+                  <td className="px-3 py-1.5 text-muted">{p.needs_until ? date(p.needs_until) : "—"}</td>
+                  <td className="px-3 py-1.5 text-right text-text">{qty(p.plan_use_base ?? 0)}</td>
+                  <td className="px-3 py-1.5 text-right text-text">{qty(p.requirement_low)} / {qty(p.requirement_base)} / {qty(p.requirement_high)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="text-xs text-subtle">
+          Need = units the plan builds with {ltb.part_id} plus demand after the plan until each product switches, times units per
+          product. The buy is that need minus on-hand{ltb.bridge_supply ? " and bridge" : ""} stock, rounded up to lots of {qty(ltb.lot_size)}.
+        </p>
+      </div>
+    </details>
   );
 }

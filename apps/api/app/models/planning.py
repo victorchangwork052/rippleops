@@ -179,7 +179,9 @@ class LtbProduct(BaseModel):
     product_id: str
     usage: float  # component units per product unit
     needs_until: str | None  # date the product stops needing the component (None = switches now)
-    reason: Literal["APPROVED_ALTERNATIVE", "END_OF_PRODUCTION"]
+    reason: Literal["APPROVED_ALTERNATIVE", "VALIDATION", "END_OF_PRODUCTION"]
+    switch_date: str | None = None  # when it moves to the alternative (None = stays to end of production)
+    plan_use_base: float = 0  # component units the production plan builds it with, base demand
     requirement_low: float
     requirement_base: float
     requirement_high: float
@@ -214,3 +216,10 @@ class LastTimeBuy(BaseModel):
     recommended: LtbOptionKey
     rationale: str
     method: Literal["agent", "deterministic"]
+    alternative_part_id: str | None = None
+    basis_plan_id: str | None = None  # production plan whose component use the buy is based on
+    plan_end: str | None = None  # end of that plan's horizon
+    plan_use: float = 0  # component units the plan uses within its horizon, base demand
+    bridge_supply: float = 0  # broker units the plan buys, counted as supply
+    contingency_units: float = 0  # extra need if the products in validation fail qualification
+    contingency_quantity: int = 0  # that extra, rounded up to supplier lots (not bought)

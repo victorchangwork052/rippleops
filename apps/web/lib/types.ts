@@ -685,7 +685,11 @@ export interface LtbProduct {
   product_id: string;
   usage: number;
   needs_until: string | null;
-  reason: "APPROVED_ALTERNATIVE" | "END_OF_PRODUCTION";
+  reason: "APPROVED_ALTERNATIVE" | "VALIDATION" | "END_OF_PRODUCTION";
+  /** When it moves to the alternative; null = stays to end of production. */
+  switch_date?: string | null;
+  /** Component units the production plan builds it with (base demand). */
+  plan_use_base?: number;
   requirement_low: number;
   requirement_base: number;
   requirement_high: number;
@@ -707,6 +711,15 @@ export interface LastTimeBuy {
   recommended: LtbOptionKey;
   rationale: string;
   method: "agent" | "deterministic";
+  alternative_part_id?: string | null;
+  /** Production plan whose component use and bridge buy the buy shares. */
+  basis_plan_id?: string | null;
+  plan_end?: string | null;
+  plan_use?: number;
+  bridge_supply?: number;
+  /** Extra need if the products in validation fail qualification; reported, not bought. */
+  contingency_units?: number;
+  contingency_quantity?: number;
 }
 
 // -- multi-agent workflow ---------------------------------------------------

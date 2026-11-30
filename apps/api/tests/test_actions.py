@@ -144,5 +144,5 @@ def test_regenerate_keeps_agent_run_actions():
     after = c.post("/api/actions/generate", json={"event_id": eid}).json()["actions"]
     assert [(a["rule"], a["title"]) for a in after] == [(a["rule"], a["title"]) for a in before]
     rules = {a["rule"]: a for a in after}
-    assert rules["ltb_allocation"]["title"].startswith("Place a last-time buy of ")
+    assert "MCU-X100" in rules["ltb_allocation"]["title"]  # wording depends on the quantity (see test_ltb)
     assert "approve_replan" in rules and "Operations" in {a["department"] for a in after}
