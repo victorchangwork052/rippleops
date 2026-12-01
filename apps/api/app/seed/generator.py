@@ -385,12 +385,14 @@ AFFECTED_PRODUCTS = [
 # Current gross margin for margin group "A" products (fraction).
 GROUP_A_MARGIN = {"P300": 0.2180, "P500": 0.2120, "P200": 0.2100}
 
-# Products where MCU-X200 is not yet approved (product-level override).
+# Products where MCU-X200 is not yet approved (product-level override): (qualification days, note).
+# P300 and P500 need power and functional-safety re-certification, which finishes after the
+# last-time-buy deadline, so they keep needing MCU-X100 beyond the 13-week plan.
 VALIDATION_REQUIRED = {
-    "P300": "Dual-core board draws more current with MCU-X200; power-rail margin must be re-verified.",
-    "P410": "Vision firmware timing depends on MCU-X100 clock tree; requires re-validation.",
-    "P420": "Vision firmware timing depends on MCU-X100 clock tree; requires re-validation.",
-    "P500": "I/O expansion firmware must be re-certified for functional-safety compliance.",
+    "P300": (150, "Dual-core board draws more current with MCU-X200; power-rail margin must be re-verified."),
+    "P410": (45, "Vision firmware timing depends on MCU-X100 clock tree; requires re-validation."),
+    "P420": (45, "Vision firmware timing depends on MCU-X100 clock tree; requires re-validation."),
+    "P500": (150, "I/O expansion firmware must be re-certified for functional-safety compliance."),
 }
 
 # Unaffected products: (id, name, family, board children, pack)
@@ -603,8 +605,8 @@ def generate() -> Snapshot:
     snap.alternate_parts = [
         AlternatePart(ANCHOR_PART, REPLACEMENT_PART, "APPROVED", 0,
                       "Pin-compatible successor recommended by NovaChip; approved for standard configurations."),
-        *[AlternatePart(ANCHOR_PART, REPLACEMENT_PART, "VALIDATION_REQUIRED", 45, note, product_id=pid)
-          for pid, note in VALIDATION_REQUIRED.items()],
+        *[AlternatePart(ANCHOR_PART, REPLACEMENT_PART, "VALIDATION_REQUIRED", days, note, product_id=pid)
+          for pid, (days, note) in VALIDATION_REQUIRED.items()],
         AlternatePart(ANCHOR_PART, "MCU-X150", "NOT_APPROVED", 120,
                       "Second source from Crescent Semiconductor; requires firmware port and full qualification."),
         AlternatePart("MCU-K300", "MCU-K310", "APPROVED", 0, "Higher-performance variant; drop-in."),

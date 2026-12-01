@@ -329,7 +329,8 @@ def _ltb_sentence(ctx: EventContext) -> str:
         tail = (f"; keep a {r.contingency_quantity:,}-unit contingency in case validation fails"
                 if r.contingency_quantity else "")
         return f" No last-time buy of {r.part_id} is needed beyond on-hand and bridge stock{tail}."
-    return f" Recommended last-time buy: {pick.quantity:,} units of {r.part_id} ({pick.label.lower()} option)."
+    tail = f"; {r.contingency_quantity:,} more if validation fails" if r.contingency_quantity else ""
+    return f" Recommended last-time buy: {pick.quantity:,} units of {r.part_id} ({pick.label.lower()} option){tail}."
 
 
 def deterministic_finding(agent: str, ctx: EventContext) -> str:

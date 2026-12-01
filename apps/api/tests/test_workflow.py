@@ -85,7 +85,7 @@ def test_workflow_streams_steps_and_proposes_a_plan():
     assert [p["strategy"] for p in planning["strategies"]] == ["MARGIN", "SERVICE", "STABILITY"]
     proposed = next(p for p in planning["strategies"] if p["plan_id"] == plan_id)
     assert proposed["status"] == "PROPOSED" and proposed["recommended"] and proposed["recommendation_rationale"]
-    assert planning["strategies"][0]["inputs"]["bridge_buy_qty"] == 500  # the bridge buy chosen as before
+    assert planning["strategies"][0]["inputs"]["bridge_buy_qty"] == 1000  # the bridge buy chosen as before
 
     # Human-in-the-loop approval closes the matching action.
     decided = client.post(f"/api/planning/plans/{plan_id}/decision", json={"decision": "APPROVED"}).json()

@@ -55,8 +55,10 @@ def test_plan_respects_supply_capacity_and_approvals(plans):
     for load in p.line_loads:
         assert load.planned_hours <= load.capacity_hours + 1e-6
     rows = {r.product_id: r for r in p.products}
-    # P300 needs MCU-X200 validation (45 days), so it may only switch from week 7.
-    assert rows["P300"].alternative_from_week == "2026-11-23"
+    # P410 needs MCU-X200 validation (45 days), so it may only switch from week 7;
+    # P300's takes 150 days, past the 13-week plan, so it never switches here.
+    assert rows["P410"].alternative_from_week in (None, "2026-11-23")
+    assert rows["P300"].alternative_from_week is None and rows["P300"].built_with_alternative == 0
     alt_weeks = {c.week for c in p.schedule if c.product_id == "P300" and c.alternative_qty > 0}
     assert all(w >= "2026-11-23" for w in alt_weeks)
     assert sum(r.built for r in p.products) == p.optimized.built_units

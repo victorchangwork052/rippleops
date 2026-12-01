@@ -14,6 +14,7 @@ from app.services.response import EventContext
 client = TestClient(app)
 VALIDATING = {"P300", "P410", "P420", "P500"}
 EOP = {"P300": "2027-06-30", "P410": "2027-03-31", "P420": "2027-04-30", "P500": "2027-09-30"}
+QUALIFIED = {"P300": "2027-02-28", "P410": "2026-11-15", "P420": "2026-11-15", "P500": "2027-02-28"}  # 150 / 45 days
 
 
 def _demo_ctx() -> EventContext:
@@ -48,10 +49,10 @@ def test_switch_timing_without_a_plan():
     assert (r.part_id, r.lot_size, r.unit_price, r.on_hand) == ("MCU-X100", 2500, 15.0, 9937.0)
     assert (r.last_time_buy_date, r.days_remaining) == ("2027-01-30", 121)
     assert r.basis_plan_id is None and r.plan_use == 0 and r.bridge_supply == 0
-    # Approved products switch now; the four in validation switch when qualified (45 days), not at end of production.
+    # Approved products switch now; the four in validation switch when qualified, not at end of production.
     reasons = {p.product_id: p.reason for p in r.products}
     assert {p for p, why in reasons.items() if why == "VALIDATION"} == VALIDATING
-    assert all(p.switch_date == "2026-11-15" for p in r.products if p.reason == "VALIDATION")
+    assert {p.product_id: p.switch_date for p in r.products if p.reason == "VALIDATION"} == QUALIFIED
     assert all(p.requirement_base == 0 for p in r.products if p.reason == "APPROVED_ALTERNATIVE")
     _check_formula(r)
     assert r.contingency_quantity > 0 and r.contingency_quantity % r.lot_size == 0
@@ -69,8 +70,14 @@ def test_buy_shares_the_plans_component_use_and_bridge_buy():
     assert r.plan_end == "2027-01-04"
     rows = {row.product_id: row for row in plan.products}
     validating = [p for p in r.products if p.reason == "VALIDATION"]
-    assert all(p.switch_date == rows[p.product_id].alternative_from_week for p in validating)
+    # Qualified inside the plan: the plan's first week on the alternative. Later: still on the part after the plan.
+    assert all(p.switch_date == rows[p.product_id].alternative_from_week for p in validating
+               if rows[p.product_id].alternative_from_week)
+    late = [p for p in validating if not rows[p.product_id].alternative_from_week]
+    assert {p.product_id for p in late} == {"P300", "P500"}
+    assert all(p.switch_date > r.plan_end and p.requirement_base > p.plan_use_base for p in late)
     _check_formula(r)
+    assert r.options[1].quantity > 0  # validation ends after the deadline, so the base case buys
     # If validation fails, the four products need the part to end of production: reported, not bought.
     assert r.contingency_units > 0 and all(r.contingency_quantity > o.quantity for o in r.options)
 
@@ -114,7 +121,7 @@ def test_workflow_planner_recommends_and_page_shows_it():
     actions = client.get("/api/actions?event_id=EVT-2001").json()["actions"]
     ltb_action = next(a for a in actions if a["rule"] == "ltb_allocation")
     assert f"Last-time-buy quantity: {pick['quantity']:,} units" in ltb_action["facts"]
-    assert f"{ltb['contingency_quantity']:,}" in ltb_action["title"] + ltb_action["reason"]
+    assert f"Contingency if validation fails: {ltb['contingency_quantity']:,} units" in ltb_action["facts"]
     run = client.get("/api/workflow/EVT-2001").json()
     planner = next(f for f in run["findings"] if f["agent"] == "production_planner")
     assert f"{ltb['contingency_quantity']:,}" in planner["text"] and planner["grounded"]
