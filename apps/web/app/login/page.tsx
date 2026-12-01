@@ -46,6 +46,10 @@ export default async function LoginPage({
             Sign in
           </Button>
         </form>
+        <p className="mt-5 rounded-lg bg-surface-muted px-3 py-2.5 text-sm text-muted">
+          <span className="font-medium text-text">Judges:</span> sign in with password{" "}
+          <span className="num font-semibold text-text">0000</span>. It opens a separate judge workspace with the demo data.
+        </p>
       </Card>
     </main>
   );
