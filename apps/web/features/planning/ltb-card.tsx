@@ -72,14 +72,22 @@ function SwitchSummary({ ltb }: { ltb: LastTimeBuy }) {
   const now = ltb.products.filter((p) => p.reason === "APPROVED_ALTERNATIVE");
   const validating = ltb.products.filter((p) => p.reason === "VALIDATION");
   const staying = ltb.products.filter((p) => p.reason === "END_OF_PRODUCTION");
-  const qualified = validating.map((p) => p.switch_date).filter((d): d is string => !!d).sort().at(-1) ?? null;
+  // Validating products grouped by their own switch date, earliest first.
+  const byDate = new Map<string, string[]>();
+  for (const p of validating) byDate.set(p.switch_date ?? "", [...(byDate.get(p.switch_date ?? "") ?? []), p.product_id]);
+  const groups = [...byDate.entries()].sort(([a], [b]) => a.localeCompare(b));
+  const deadline = ltb.last_time_buy_date;
+  const late = deadline ? groups.filter(([d]) => d && d > deadline) : [];
+  const qualified = groups.at(-1)?.[0] || null;
   const contingency = ltb.contingency_quantity ?? 0;
   return (
     <div className="space-y-2 border-b border-border px-5 py-3 text-sm text-text">
       <p>
         <span className="font-medium">Switch timing:</span>{" "}
         {now.length > 0 && <>{now.length} products can move to {alt} now (approved). </>}
-        {validating.length > 0 && <>{validating.map((p) => p.product_id).join(", ")} move once validation passes (planned from {date(qualified)}). </>}
+        {groups.map(([d, ids]) => (
+          <span key={d}>{ids.join(", ")} {ids.length > 1 ? "move" : "moves"} once validation passes{d ? ` (planned from ${date(d)})` : ""}. </span>
+        ))}
         {staying.length > 0 && <>{staying.map((p) => p.product_id).join(", ")} stay on {ltb.part_id} to end of production.</>}
       </p>
       {ltb.basis_plan_id ? (
@@ -96,8 +104,13 @@ function SwitchSummary({ ltb }: { ltb: LastTimeBuy }) {
           <TriangleAlert className="mt-px size-3.5 shrink-0" aria-hidden />
           <span>
             <span className="font-semibold">If validation fails: +{qty(contingency)} units</span> ({money0(contingency * ltb.unit_price)}),
-            because those products would stay on {ltb.part_id} to end of production. Not included in the options below;
-            the switch is planned for {date(qualified)}, so the outcome is known before the {date(ltb.last_time_buy_date)} buy deadline.
+            because those products would stay on {ltb.part_id} to end of production. Not included in the options below.{" "}
+            {late.length > 0 ? (
+              <>Validation for {late.flatMap(([, ids]) => ids).join(", ")} finishes {date(late.at(-1)![0])}, after
+                the {date(deadline)} buy deadline, so the buy has to be decided before the result is known.</>
+            ) : (
+              <>Validation is planned to finish by {date(qualified)}, so the result is known before the {date(deadline)} buy deadline.</>
+            )}
           </span>
         </p>
       )}
