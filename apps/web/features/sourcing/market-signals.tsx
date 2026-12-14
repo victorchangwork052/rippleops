@@ -3,6 +3,7 @@
 import { ExternalLink, Globe } from "lucide-react";
 
 import { Badge, Card, CardHeader } from "@/components/ui";
+import { serviceName } from "@/lib/format";
 import type { MarketSignals } from "@/lib/types";
 
 /** Google Search suggestion chip, rendered as returned by the API (required with grounded results). */
@@ -22,9 +23,9 @@ export function MarketSignalsCard({ market }: { market: MarketSignals }) {
   return (
     <Card>
       <CardHeader icon={Globe} title="Market signals"
-        description={`Real-world context from Google Search: ${market.topics.join(" · ")}`}
+        description={`Real-world context from web search: ${market.topics.join(" · ")}`}
         action={live
-          ? <Badge tone="primary" title="Each finding is a sentence Google Search grounding cites">Web source</Badge>
+          ? <Badge tone="primary" title="Each finding is a sentence the web search cites">Web source</Badge>
           : <Badge tone="neutral" title={market.captured_at ? `Captured ${market.captured_at}` : undefined}>Cached</Badge>} />
       <ul className="divide-y divide-border">
         {market.findings.map((f) => (
@@ -47,7 +48,7 @@ export function MarketSignalsCard({ market }: { market: MarketSignals }) {
       {(market.search_entry_point_html || market.notice) && (
         <div className="space-y-2 border-t border-border px-5 py-3">
           {market.search_entry_point_html && <SearchSuggestions html={market.search_entry_point_html} />}
-          {market.notice && <p className="text-xs text-subtle">{market.notice}</p>}
+          {market.notice && <p className="text-xs text-subtle">{serviceName(market.notice)}</p>}
         </div>
       )}
     </Card>

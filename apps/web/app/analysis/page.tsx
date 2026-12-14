@@ -254,7 +254,7 @@ function WorkspaceView({ event, analysis, selection, onSelect }: {
           }} />
       </Card>
       <p className="text-xs text-subtle">
-        Figures are calculated deterministically from {analysis.data_source === "bigquery" ? "BigQuery" : "the seeded demo dataset"} as of {date(analysis.as_of_date)} (analysis {analysis.analysis_id}).
+        Figures are calculated deterministically from {analysis.data_source === "bigquery" ? "the product database" : "the seeded demo dataset"} as of {date(analysis.as_of_date)} (analysis {analysis.analysis_id}).
       </p>
     </div>
   );

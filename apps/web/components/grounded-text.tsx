@@ -3,20 +3,21 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 import { Badge } from "@/components/ui";
+import { serviceName } from "@/lib/format";
 import type { NumberReference, SourceKind } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const KIND: Record<SourceKind, { tag: string; origin: string }> = {
   CALCULATED: { tag: "Calculated", origin: "Calculated by a deterministic tool from the demo dataset." },
   NOTICE: { tag: "Notice text", origin: "Stated in the supplier notice; taken as given, not checked against other data." },
-  WEB: { tag: "Web source", origin: "Cited by Google Search grounding. Matched to the cited page, not independently verified." },
+  WEB: { tag: "Web source", origin: "Cited by web search. Matched to the cited page, not independently verified." },
   FIXTURE: { tag: "Demo fixture", origin: "Fictional demo data standing in for a live connector." },
 };
 const KIND_ORDER: SourceKind[] = ["CALCULATED", "NOTICE", "WEB", "FIXTURE"];
 
 /** What each tool's figures are based on and how they are worked out, in one line each. */
 const TOOL_INFO: Record<string, { basis: string; how: string }> = {
-  analyze_change_impact: { basis: "Forecast demand over the impact horizon, from the demo baseline date.", how: "BOM paths traced in BigQuery Graph; revenue, cost and margin are forecast units × dataset prices." },
+  analyze_change_impact: { basis: "Forecast demand over the impact horizon, from the demo baseline date.", how: "BOM paths traced as a graph; revenue, cost and margin are forecast units × dataset prices." },
   calculate_business_impact: { basis: "Forecast demand over the impact horizon, from the demo baseline date.", how: "Forecast units × dataset prices and costs for every affected product." },
   trace_bom_impact: { basis: "Current BOM in the dataset.", how: "Every path from the part to a finished product, with quantity per unit." },
   get_product_impact: { basis: "Forecast demand over the impact horizon, from the demo baseline date.", how: "One product's units, revenue, cost and margin from the impact calculation." },
@@ -25,9 +26,9 @@ const TOOL_INFO: Record<string, { basis: string; how: string }> = {
   get_supplier_performance: { basis: "Supplier history in the ERP dataset (demo).", how: "On-time delivery, quality and lead-time figures as recorded." },
   screen_suppliers: { basis: "Sanctions screening connector (mock).", how: "Supplier names checked against the screening list." },
   search_supplier_news: { basis: "Demo news fixture.", how: "Quoted from fixed demo articles." },
-  google_search: { basis: "Web pages found at run time.", how: "Quoted from a page that Google Search grounding cites." },
+  google_search: { basis: "Web pages found at run time.", how: "Quoted from a page that the web search cites." },
   score_suppliers: { basis: "Supplier and sourcing figures above.", how: "Weighted scorecard of price, lead time, quality and risk." },
-  forecast_demand: { basis: "13 weeks from the demo baseline date.", how: "BigQuery AI.FORECAST (TimesFM) per product, or a seasonal baseline, with an 80% interval." },
+  forecast_demand: { basis: "13 weeks from the demo baseline date.", how: "Demand forecast model per product, or a seasonal baseline, with an 80% interval." },
   calculate_material_requirements: { basis: "13 weeks from the demo baseline date.", how: "Forecast units × BOM quantity per unit, against stock on hand." },
   get_bridge_supply_options: { basis: "Broker stock offers (demo data).", how: "Available quantity and premium per unit as offered." },
   optimize_production_plan: { basis: "13 weeks from the demo baseline date.", how: "OR-Tools CP-SAT plan within line capacity and component supply." },
@@ -38,7 +39,7 @@ const TOOL_INFO: Record<string, { basis: string; how: string }> = {
   get_action_plan: { basis: "Calculated results for this event.", how: "Facts copied from the impact, sourcing and planning results." },
   compare_production_strategies: { basis: "13 weeks from the demo baseline date.", how: "The three OR-Tools plans compared on fill, margin, lateness and units moved." },
   get_production_plan: { basis: "13 weeks from the demo baseline date.", how: "Figures of the selected OR-Tools production plan." },
-  get_demand_forecast: { basis: "13 weeks from the demo baseline date.", how: "BigQuery AI.FORECAST (TimesFM) per product, or a seasonal baseline, with an 80% interval." },
+  get_demand_forecast: { basis: "13 weeks from the demo baseline date.", how: "Demand forecast model per product, or a seasonal baseline, with an 80% interval." },
   get_sourcing_assessment: { basis: "Approved vendors, catalog and supplier history in the dataset.", how: "Weighted scorecard of price, lead time, quality and risk." },
   change_notice: { basis: "The supplier notice.", how: "Dates and quantities as written in the notice." },
   event_context: { basis: "Settings for this event.", how: "Planning horizon and other run settings." },
@@ -114,7 +115,7 @@ function NumberChip({ reference }: { reference: NumberReference }) {
               <span className="num text-sm font-semibold text-text">{formatValue(reference.value, reference.raw)}</span>
               <Badge tone={s.kind === "CALCULATED" ? "primary" : "neutral"} className="text-[11px]">{KIND[s.kind].tag}</Badge>
             </span>
-            <span className="mt-1.5 block text-text">{s.label}</span>
+            <span className="mt-1.5 block text-text">{serviceName(s.label)}</span>
             <span className="mt-1 block text-muted"><span className="font-medium text-text">Source:</span> <code className="text-[11px]">{s.tool}</code>
               <span className="mt-0.5 block break-all font-mono text-[11px] text-subtle">{s.path}</span></span>
             {info && (

@@ -397,7 +397,7 @@ def build_agents(ctx: EventContext, tools: WorkflowTools, rec: Recorder):
                  args={"queries": list(getattr(llm_response.grounding_metadata, "web_search_queries", None) or [])})
         signals = market.live_signals(ctx, llm_response.grounding_metadata)
         if signals is None:
-            cached = _use_cached_market(ctx, rec, "Google Search returned no cited findings, so cached findings "
+            cached = _use_cached_market(ctx, rec, "Web search returned no cited findings, so cached findings "
                                                   "are shown.")
             rec.emit("tool_result", agent="market_intelligence", tool="google_search",
                      summary="No cited findings; using cached findings")
@@ -416,7 +416,7 @@ def build_agents(ctx: EventContext, tools: WorkflowTools, rec: Recorder):
             return None
         log.warning("market_search_failed", extra={"error_category": type(error).__name__,
                                                    "detail": str(error)[:300]})
-        cached = _use_cached_market(ctx, rec, "Google Search was unavailable, so cached findings are shown.")
+        cached = _use_cached_market(ctx, rec, "Web search was unavailable, so cached findings are shown.")
         return LlmResponse(content=types.Content(role="model", parts=[types.Part(text=cached)]))
 
     def llm(name: str) -> LlmAgent:
@@ -492,8 +492,8 @@ async def _run_deterministic(ctx: EventContext, tools: WorkflowTools, rec: Recor
                 pick = next(o for o in ctx.ltb().options if o.key == options["lowest_risk_option"])
                 run_tool("choose_last_time_buy", option=pick.key, rationale=ltb_rationale(pick))
             elif name == "market_intelligence":
-                notice = ("Google Search was unavailable, so cached findings are shown." if rec.run.mode == "adk_gemini"
-                          else "Gemini is not configured, so cached findings are shown.")
+                notice = ("Web search was unavailable, so cached findings are shown." if rec.run.mode == "adk_gemini"
+                          else "The AI model is not configured, so cached findings are shown.")
                 _use_cached_market(ctx, rec, notice)
                 await asyncio.sleep(DETERMINISTIC_PACING_S)
                 rec.finished.add(name)
@@ -548,12 +548,12 @@ async def execute(ctx: EventContext, run: WorkflowRun, queue: asyncio.Queue | No
                 log.warning("workflow_adk_failed", extra={"error_category": type(exc).__name__,
                                                           "detail": str(exc)[:300]})
                 remaining = {a for a in _llm_order() if a not in rec.finished}
-                run.notice = ("Gemini was unavailable for part of this run, so "
+                run.notice = ("The AI model was unavailable for part of this run, so "
                               f"{len(remaining)} agent(s) finished with deterministic findings.")
                 if remaining:
                     await _run_deterministic(ctx, tools, rec, remaining)
         else:
-            run.notice = "Gemini is not configured, so agents ran their tools with deterministic findings."
+            run.notice = "The AI model is not configured, so agents ran their tools with deterministic findings."
             await _run_deterministic(ctx, tools, rec, None)
 
         # The workflow must always end with a proposal and an action plan.

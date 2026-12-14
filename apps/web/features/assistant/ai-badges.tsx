@@ -5,7 +5,7 @@ import type { Grounding } from "@/lib/types";
 
 export function SourceBadge({ ai, model }: { ai: boolean; model?: string | null }) {
   return ai ? (
-    <Badge tone="primary" title={model ?? undefined}><Sparkles aria-hidden /> Gemini</Badge>
+    <Badge tone="primary" title={model ?? undefined}><Sparkles aria-hidden /> AI generated</Badge>
   ) : (
     <Badge tone="neutral">Calculated summary</Badge>
   );

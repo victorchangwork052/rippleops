@@ -354,7 +354,7 @@ def solve_plan(d: PlanningData, on_hand: float, bridge_qty: int, bridge_week: in
     build = {k: float(solver.value(v)) for k, v in x.items() if solver.value(v) > 0}
     alt = {k: float(solver.value(v)) for k, v in u.items() if solver.value(v) > 0}
     proto = m.proto
-    info = SolverInfo(name="Google OR-Tools CP-SAT", status=solver.status_name(status),
+    info = SolverInfo(name="OR-Tools CP-SAT", status=solver.status_name(status),
                       objective=round(solver.objective_value / 100, 2), variables=len(proto.variables),
                       constraints=len(proto.constraints), solve_ms=elapsed, gap_limit=SOLVER_GAP)
     return _Solution(build=build, alt=alt), info

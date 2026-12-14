@@ -51,12 +51,12 @@ const AGENT_ICON: Record<string, LucideIcon> = {
 };
 
 export const TOOL_LABEL: Record<string, string> = {
-  analyze_change_impact: "BOM trace and impact (BigQuery Graph)",
+  analyze_change_impact: "BOM trace and impact (BOM graph)",
   find_sourcing_options: "Approved vendors + distributor catalog",
   get_supplier_performance: "Supplier KPIs (ERP)",
   screen_suppliers: "Sanctions screening",
   search_supplier_news: "Supplier news (demo fixture)",
-  google_search: "Google Search grounding",
+  google_search: "Web search",
   score_suppliers: "Weighted scorecard",
   forecast_demand: "Demand forecast",
   calculate_material_requirements: "Material requirements",
@@ -126,7 +126,7 @@ function AgentCard({ node, state, finding }: { node: AgentNode; state?: AgentSta
           <p className="truncate text-xs text-subtle">{node.description}</p>
         </div>
         {node.thinking_level && (
-          <Badge tone="neutral" className="shrink-0" title="Gemini thinking level for this agent">
+          <Badge tone="neutral" className="shrink-0" title="Model thinking level for this agent">
             Thinking: {node.thinking_level}
           </Badge>
         )}
@@ -153,7 +153,7 @@ function AgentCard({ node, state, finding }: { node: AgentNode; state?: AgentSta
             className="text-[13px] leading-relaxed text-text" />
           {finding && (
             <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {finding.method === "adk_gemini" ? <Badge tone="primary">Gemini</Badge> : <Badge tone="neutral">Calculated summary</Badge>}
+              {finding.method === "adk_gemini" ? <Badge tone="primary">AI generated</Badge> : <Badge tone="neutral">Calculated summary</Badge>}
               {finding.grounded ? (
                 <Badge tone="success"><CircleCheck aria-hidden /> Figures match tool outputs</Badge>
               ) : (

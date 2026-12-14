@@ -297,7 +297,7 @@ function ComplianceCard({ evidence }: { evidence: SupplierEvidence[] }) {
 
 function ProvidersCard({ providers }: { providers: Record<string, string> }) {
   const rows: { key: string; label: string; icon: LucideIcon; real: string }[] = [
-    { key: "internal", label: "Approved vendors, KPIs", icon: Truck, real: "Your ERP data in BigQuery" },
+    { key: "internal", label: "Approved vendors, KPIs", icon: Truck, real: "Your ERP data" },
     { key: "catalog", label: "Cross-references and offers", icon: PlugZap, real: "e.g. DigiKey / Mouser APIs" },
     { key: "sanctions", label: "Sanctions screening", icon: ShieldCheck, real: "e.g. OpenSanctions" },
     { key: "news", label: "Supplier news", icon: Newspaper, real: "e.g. news or web-search API" },

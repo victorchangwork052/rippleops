@@ -8,6 +8,7 @@ import { GroundedText, SourceTags } from "@/components/grounded-text";
 import { Button, inputClass } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { useCurrentEvent } from "@/lib/current-event";
+import { serviceName } from "@/lib/format";
 import type { AssistantAnswer } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -138,7 +139,7 @@ function AnswerCard({ answer, eventId }: { answer: AssistantAnswer; eventId: str
         <GroundingBadge grounding={answer.grounding} />
       </div>
       {tools.length > 0 && <p className="text-[11.5px] text-subtle">Tools used: {tools.join(", ")}</p>}
-      {answer.notice && <p className="text-[11.5px] text-subtle">{answer.notice}</p>}
+      {answer.notice && <p className="text-[11.5px] text-subtle">{serviceName(answer.notice)}</p>}
       {answer.scenario_id && (
         <Link href={`/scenarios?event=${encodeURIComponent(eventId)}`}
           className={cn("inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline")}>

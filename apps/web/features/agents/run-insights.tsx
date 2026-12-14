@@ -48,7 +48,7 @@ export function RunInsights({ run }: { run: WorkflowRun }) {
       label: "Wall-clock time", value: seconds(total),
       note: busy > total * 1.05 ? `${seconds(busy)} of agent work, overlapped by parallel agents` : undefined,
     },
-    { label: "Gemini calls", value: gemini ? qty(sum("model_calls")) : "—" },
+    { label: "Model calls", value: gemini ? qty(sum("model_calls")) : "—" },
     {
       label: "Tokens", value: gemini ? tokens(sum("input_tokens") + sum("output_tokens") + sum("thinking_tokens")) : "—",
       note: gemini ? `${tokens(sum("input_tokens"))} in · ${tokens(sum("output_tokens"))} out · ${tokens(sum("thinking_tokens"))} thinking` : undefined,
@@ -58,7 +58,7 @@ export function RunInsights({ run }: { run: WorkflowRun }) {
 
   return (
     <Card>
-      <CardHeader icon={Gauge} title="Run insights" description="Where this run spent its time and tokens, per agent. Token counts are reported by the Gemini API for this run; this is not billing data and no cost is estimated here." />
+      <CardHeader icon={Gauge} title="Run insights" description="Where this run spent its time and tokens, per agent. Token counts are reported by the model API for this run; this is not billing data and no cost is estimated here." />
       <dl className="grid grid-cols-2 gap-x-6 gap-y-3 border-b border-border px-5 py-4 lg:grid-cols-5">
         {stats.map((s) => (
           <div key={s.label} className="min-w-0">

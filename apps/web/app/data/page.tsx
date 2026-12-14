@@ -42,7 +42,7 @@ export default function DataPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Data" description="The fictional demo dataset behind every calculation. Read-only."
-        actions={summary.data && <Badge tone="neutral"><Database aria-hidden /> {summary.data.data_source === "bigquery" ? "BigQuery" : "Local seed data"} · as of {date(summary.data.as_of_date)}</Badge>} />
+        actions={summary.data && <Badge tone="neutral"><Database aria-hidden /> {summary.data.data_source === "bigquery" ? "Product database" : "Local seed data"} · as of {date(summary.data.as_of_date)}</Badge>} />
       <div className="grid gap-5 lg:grid-cols-[240px_minmax(0,1fr)]">
         <Card className="h-fit">
           <CardHeader title="Tables" />

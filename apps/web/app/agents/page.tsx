@@ -13,6 +13,7 @@ import { api } from "@/lib/api";
 import { NoEventSelected } from "@/components/event-gate";
 import { SECTION_ANCHOR, SectionNav } from "@/components/section-nav";
 import { useCurrentEvent } from "@/lib/current-event";
+import { serviceName } from "@/lib/format";
 import type { AgentStep, WorkflowRun } from "@/lib/types";
 import { useLoad } from "@/lib/use-load";
 
@@ -40,7 +41,7 @@ function AgentsPage() {
 
   const header = (
     <PageHeader title="Agent Activity"
-      description="How the Google ADK agents worked through this change: which agent ran, which tool it called, and what it concluded."
+      description="How the AI agents worked through this change: which agent ran, which tool it called, and what it concluded."
       actions={eventId && run.data && !live && (
         <Button variant="secondary" onClick={() => setLive(true)}><RotateCcw aria-hidden /> Run Agents Again</Button>
       )} />
@@ -75,7 +76,7 @@ function RunView({ run }: { run: WorkflowRun }) {
       <Card className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
         <span className="text-xs font-semibold uppercase tracking-wide text-subtle">Current run</span>
         <ModeBadge mode={run.mode} model={run.model} />
-        {run.model_location && <Badge tone="neutral" title="Vertex AI endpoint location">{run.model_location === "global" ? "Global endpoint" : run.model_location}</Badge>}
+        {run.model_location && <Badge tone="neutral" title="Model endpoint location">{run.model_location === "global" ? "Global endpoint" : run.model_location}</Badge>}
         <Badge tone={run.status === "COMPLETED" ? "success" : run.status === "FAILED" ? "critical" : "warning"}>{run.status.toLowerCase()}</Badge>
         <span className="num text-sm text-muted">{run.run_id} · {agents} agents and groups · {tools} tool calls
           {run.duration_ms != null ? ` · ${(run.duration_ms / 1000).toFixed(1)} s` : ""}</span>
@@ -84,7 +85,7 @@ function RunView({ run }: { run: WorkflowRun }) {
           Everything on this page is from this run only{`, started ${new Date(run.started_at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}`}.
           {" "}Benchmark timings quoted elsewhere are separate measurements.
         </span>
-        {run.notice && <span className="w-full text-xs text-subtle">{run.notice}</span>}
+        {run.notice && <span className="w-full text-xs text-subtle">{serviceName(run.notice)}</span>}
       </Card>
       <SectionNav sections={[
         { id: "guardrail-log", label: "Guardrail log" },

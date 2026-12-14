@@ -3,7 +3,7 @@
 import { CalendarClock, PackageCheck, Sparkles, TriangleAlert } from "lucide-react";
 
 import { Badge, Card, CardHeader } from "@/components/ui";
-import { date, money0, qty } from "@/lib/format";
+import { date, money0, qty, serviceName } from "@/lib/format";
 import type { LastTimeBuy } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -15,7 +15,7 @@ export function LtbCard({ ltb }: { ltb: LastTimeBuy }) {
   return (
     <Card>
       <CardHeader icon={PackageCheck} title={`Last-time buy: ${ltb.part_id}`}
-        description={`On hand ${qty(ltb.on_hand)} units · lots of ${qty(ltb.lot_size)} at ${money0(ltb.unit_price)} · demand cases from the ${ltb.interval}`}
+        description={`On hand ${qty(ltb.on_hand)} units · lots of ${qty(ltb.lot_size)} at ${money0(ltb.unit_price)} · demand cases from the ${serviceName(ltb.interval).replace(/^Demand/, "demand")}`}
         action={ltb.days_remaining != null ? (
           <Badge tone={ltb.days_remaining < 60 ? "critical" : "warning"} className="whitespace-nowrap"
             title={`Counted from the demo baseline ${date(ltb.as_of)}, not from today`}>

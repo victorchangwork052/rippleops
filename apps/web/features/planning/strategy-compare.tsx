@@ -124,7 +124,7 @@ function StrategyCard({ plan, all, selected, byGemini, onSelect, onKey }: {
 
       <div className="mt-2.5 flex min-h-[22px] flex-wrap gap-1.5">
         {plan.recommended && (
-          <Badge tone="primary" title={byGemini ? "Chosen by the Gemini Production Planner agent" : "Chosen by the calculated planner rule"}>
+          <Badge tone="primary" title={byGemini ? "Chosen by the Production Planner agent" : "Chosen by the calculated planner rule"}>
             {byGemini && <Sparkles aria-hidden />} Recommended
             {/* The full wording only where the card is wide enough for it on one line. */}
             <span className="hidden xl:inline">{" "}by Production Planner</span>
@@ -448,7 +448,7 @@ export function WhyThisPlan({ plans, references, byGemini }: { plans: Production
     <Card>
       <CardHeader icon={Lightbulb} title="Why this plan"
         description={<>Production Planner recommends <strong className="font-semibold text-text">{STRATEGY_META[rec.strategy].title}</strong></>}
-        action={byGemini ? <Badge tone="primary"><Sparkles aria-hidden /> Gemini</Badge> : <Badge tone="neutral">Calculated rule</Badge>} />
+        action={byGemini ? <Badge tone="primary"><Sparkles aria-hidden /> AI generated</Badge> : <Badge tone="neutral">Calculated rule</Badge>} />
       <div className="space-y-3 px-5 py-4">
         {rec.recommendation_rationale && (
           <GroundedText text={rec.recommendation_rationale} references={references} className="text-sm leading-relaxed text-text" />

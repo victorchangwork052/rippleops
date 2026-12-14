@@ -58,7 +58,22 @@ export const ITEM_TYPE_LABEL: Record<string, string> = {
 };
 
 export const TRACE_METHOD_LABEL: Record<string, string> = {
-  bigquery_graph: "BigQuery Graph",
-  recursive_sql: "BigQuery recursive SQL",
+  bigquery_graph: "BOM graph trace",
+  recursive_sql: "BOM recursive query",
   in_memory: "Local seed data",
 };
+
+/** Cloud product names that results saved before the neutral wording still carry. */
+const SERVICE_NAMES: [RegExp, string][] = [
+  [/BigQuery AI\.FORECAST(?: \(TimesFM\))?/g, "Demand forecast model"],
+  [/BigQuery Graph trace/g, "BOM graph trace"],
+  [/Google Search/g, "Web search"],
+  [/Google OR-Tools/g, "OR-Tools"],
+  [/Gemini's answer/g, "The AI answer"],
+  [/\bGemini (is|was)\b/g, "The AI model $1"],
+];
+
+/** Working pages name services by what they do; the Integrations page names the cloud products. */
+export function serviceName(text: string): string {
+  return SERVICE_NAMES.reduce((t, [from, to]) => t.replace(from, to), text);
+}

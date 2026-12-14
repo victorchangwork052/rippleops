@@ -116,7 +116,7 @@ export default function NewEventPage() {
         <PageHeader
           eyebrow={<Link href="/events" className="inline-flex items-center gap-1 text-sm text-muted hover:text-text"><ArrowLeft className="size-4" aria-hidden /> Events</Link>}
           title="Change Response"
-          description="A team of Google ADK agents traces the impact, evaluates sourcing, re-plans production and drafts the response. Every number comes from a tool."
+          description="A team of AI agents traces the impact, evaluates sourcing, re-plans production and drafts the response. Every number comes from a tool."
         />
         <AgentRunLive eventId={analyzingEvent} />
       </div>
@@ -239,8 +239,8 @@ function ExtractedFields({ fields, parsed, onChange, submitting, submitError, on
         description={parsed ? "Review and correct the fields before analyzing." : "Enter the affected part and key dates."}
         action={parsed && (
           parsed.extraction_method === "gemini"
-            ? <Badge tone="primary"><Sparkles aria-hidden /> Extracted by Gemini{parsed.confidence != null ? ` · ${Math.round(parsed.confidence * 100)}% confidence` : ""}</Badge>
-            : <Badge tone="neutral">Rule-based extraction{parsed.fallback_reason ? " (Gemini unavailable)" : ""}</Badge>
+            ? <Badge tone="primary"><Sparkles aria-hidden /> Extracted by AI{parsed.confidence != null ? ` · ${Math.round(parsed.confidence * 100)}% confidence` : ""}</Badge>
+            : <Badge tone="neutral">Rule-based extraction{parsed.fallback_reason ? " (AI model unavailable)" : ""}</Badge>
         )} />
       <form className="space-y-5 p-5" onSubmit={(e) => { e.preventDefault(); onSubmit(); }}>
         {v && (

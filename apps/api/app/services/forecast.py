@@ -69,10 +69,10 @@ def forecast_demand(repo: Repository, product_ids: list[str], months: int = 6) -
     if remote is not None:
         try:
             results = remote(product_ids, months, CONFIDENCE)
-            method, model = "bigquery_timesfm", "BigQuery AI.FORECAST (TimesFM)"
+            method, model = "bigquery_timesfm", "Demand forecast model"
         except Exception as exc:  # noqa: BLE001 - fall back to the local method
             log.warning("ai_forecast_failed", extra={"error": type(exc).__name__, "detail": str(exc)[:300]})
-            notice = "BigQuery AI.FORECAST was unavailable, so the local seasonal-trend method was used."
+            notice = "The demand forecast model was unavailable, so the local seasonal-trend method was used."
             results = {}
     if not results:
         results = {pid: seasonal_trend(history[pid], plan_months) for pid in product_ids if pid in history}

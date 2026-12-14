@@ -290,5 +290,5 @@ def score_candidates(index: DataIndex, sourcing: SourcingResult, evidence: list[
 
 
 def providers_of(integrations: Integrations) -> dict[str, str]:
-    return {"internal": "RippleOps product data (BigQuery)", "catalog": integrations.catalog.provider,
+    return {"internal": "RippleOps product data", "catalog": integrations.catalog.provider,
             "sanctions": integrations.sanctions.provider, "news": integrations.news.provider}

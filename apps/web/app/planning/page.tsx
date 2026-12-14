@@ -13,7 +13,7 @@ import { ComparisonDetails, PlanSummary, STRATEGY_META, StrategyCards, StrategyS
 import { api, errorMessage } from "@/lib/api";
 import { NoEventSelected } from "@/components/event-gate";
 import { useCurrentEvent } from "@/lib/current-event";
-import { date, pct, qty } from "@/lib/format";
+import { date, pct, qty, serviceName } from "@/lib/format";
 import type { PlanningView, ProductionPlan, WorkflowRun } from "@/lib/types";
 import { useLoad } from "@/lib/use-load";
 import { cn } from "@/lib/utils";
@@ -36,7 +36,7 @@ function PlanningPage() {
 
   const header = (
     <PageHeader title="Production Plan"
-      description="Three re-plans of the next 13 weeks from the Google OR-Tools optimizer. The Production Planner recommends one; a person approves." />
+      description="Three re-plans of the next 13 weeks from the OR-Tools optimizer. The Production Planner recommends one; a person approves." />
   );
   if (!eventId) {
     return (
@@ -120,7 +120,7 @@ function PlanningBody({ header, view, run, selected, setSelected, onRefresh }: {
       </div>
 
       <p className="num text-xs text-subtle">
-        {plan.solver.name} · {plan.solver.status === "OPTIMAL" ? `optimal within ${pct(plan.solver.gap_limit, 2)}` : plan.solver.status.toLowerCase()} ·{" "}
+        {serviceName(plan.solver.name)} · {plan.solver.status === "OPTIMAL" ? `optimal within ${pct(plan.solver.gap_limit, 2)}` : plan.solver.status.toLowerCase()} ·{" "}
         {qty(plan.solver.variables)} decision variables · {qty(plan.solver.constraints)} constraints · solved in {(plan.solver.solve_ms / 1000).toFixed(2)} s.
         Margin is gross margin on units built in the horizon, after any broker premium.
       </p>
@@ -234,14 +234,14 @@ function ForecastCard({ view }: { view: PlanningView }) {
   return (
     <Card>
       <CardHeader icon={TrendingUp} title="Demand forecast"
-        description={`${view.forecast.model} · ${pct(view.forecast.confidence_level, 0)} interval`}
+        description={`${serviceName(view.forecast.model)} · ${pct(view.forecast.confidence_level, 0)} interval`}
         action={
           <select aria-label="Product" className={cn(inputClass, "h-8 w-auto")} value={product.product_id} onChange={(e) => setPid(e.target.value)}>
             {products.map((p) => <option key={p.product_id} value={p.product_id}>{p.product_id} ({p.delta_pct > 0 ? "+" : ""}{pct(p.delta_pct)} vs plan)</option>)}
           </select>
         } />
       <div className="px-3 py-4"><ForecastChart product={product} /></div>
-      {view.forecast.notice && <p className="px-5 pb-3 text-xs text-subtle">{view.forecast.notice}</p>}
+      {view.forecast.notice && <p className="px-5 pb-3 text-xs text-subtle">{serviceName(view.forecast.notice)}</p>}
     </Card>
   );
 }

@@ -93,9 +93,9 @@ def unverified_numbers(text: str, pool: set[float]) -> list[str]:
 
 # tool -> (human label, origin). Anything not listed is a calculated artifact.
 TOOL_SOURCES: dict[str, tuple[str, SourceKind]] = {
-    "analyze_change_impact": ("BigQuery Graph trace", "CALCULATED"),
-    "calculate_business_impact": ("BigQuery Graph trace", "CALCULATED"),
-    "trace_bom_impact": ("BigQuery Graph trace", "CALCULATED"),
+    "analyze_change_impact": ("BOM graph trace", "CALCULATED"),
+    "calculate_business_impact": ("BOM graph trace", "CALCULATED"),
+    "trace_bom_impact": ("BOM graph trace", "CALCULATED"),
     "get_product_impact": ("Impact engine", "CALCULATED"),
     "find_sourcing_options": ("Approved vendors + distributor catalog", "CALCULATED"),
     "get_supplier_performance": ("Supplier KPIs (ERP)", "CALCULATED"),
@@ -103,8 +103,8 @@ TOOL_SOURCES: dict[str, tuple[str, SourceKind]] = {
     "search_supplier_news": ("Supplier news fixture", "FIXTURE"),
     "score_suppliers": ("Weighted supplier scorecard", "CALCULATED"),
     "get_sourcing_assessment": ("Weighted supplier scorecard", "CALCULATED"),
-    "forecast_demand": ("BigQuery AI.FORECAST (TimesFM)", "CALCULATED"),
-    "get_demand_forecast": ("BigQuery AI.FORECAST (TimesFM)", "CALCULATED"),
+    "forecast_demand": ("Demand forecast model", "CALCULATED"),
+    "get_demand_forecast": ("Demand forecast model", "CALCULATED"),
     "calculate_material_requirements": ("Material requirements", "CALCULATED"),
     "get_bridge_supply_options": ("Broker stock (distributor catalog)", "CALCULATED"),
     "optimize_production_plan": ("OR-Tools CP-SAT", "CALCULATED"),
@@ -117,7 +117,7 @@ TOOL_SOURCES: dict[str, tuple[str, SourceKind]] = {
     "generate_action_plan": ("Rule-based action plan", "CALCULATED"),
     "get_action_plan": ("Rule-based action plan", "CALCULATED"),
     "change_notice": ("Supplier notice", "NOTICE"),
-    "google_search": ("Google Search", "WEB"),
+    "google_search": ("Web search", "WEB"),
     "event_context": ("Event context", "CALCULATED"),
 }
 

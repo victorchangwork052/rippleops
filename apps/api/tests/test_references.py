@@ -32,7 +32,7 @@ def test_done_when_58_days_points_at_inventory_coverage_days():
     ref = next(r for r in impact["references"] if r["raw"] == "58")
     assert "58 days" in impact["text"] and ref["status"] == "VERIFIED"
     assert ref["source"] == {"tool": "analyze_change_impact", "path": "inventory_coverage_days",
-                             "label": "BigQuery Graph trace", "kind": "CALCULATED"}
+                             "label": "BOM graph trace", "kind": "CALCULATED"}
     # Every figure in every finding is traced to a source.
     for f in run["findings"]:
         assert all(r["status"] == "VERIFIED" and r["source"] for r in f["references"]), f["agent"]
@@ -45,10 +45,10 @@ def test_each_kind_of_origin():
               collect_sources({"forecast": {"delta": 0.063}}, "forecast_demand")]
     refs = number_references("52 weeks, 7 delays, 2,500 units, +6.3% vs plan", groups)
     assert [(r.raw, r.source.kind, r.source.label, r.source.path) for r in refs] == [
-        ("52", "WEB", "Google Search", "lead_weeks"),
+        ("52", "WEB", "Web search", "lead_weeks"),
         ("7", "FIXTURE", "Supplier news fixture", "shipments"),
         ("2,500", "NOTICE", "Supplier notice", "ltb_qty"),
-        ("6.3%", "CALCULATED", "BigQuery AI.FORECAST (TimesFM)", "forecast.delta"),
+        ("6.3%", "CALCULATED", "Demand forecast model", "forecast.delta"),
     ]
 
 

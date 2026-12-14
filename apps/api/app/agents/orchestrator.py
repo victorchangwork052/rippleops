@@ -107,11 +107,11 @@ async def ask(session: ToolSession, question: str, session_id: str, product_id: 
             method, model = "adk_gemini", settings.gemini_model
         except Exception as exc:  # noqa: BLE001 - any agent failure falls back
             log.warning("agent_failed", extra={"error_category": type(exc).__name__, "detail": str(exc)[:300]})
-            notice = "Gemini is unavailable, so this answer was assembled from the calculated results."
+            notice = "The AI model is unavailable, so this answer was assembled from the calculated results."
             session.calls.clear()
             session.outputs.clear()
     else:
-        notice = "Gemini is not configured, so this answer was assembled from the calculated results."
+        notice = "The AI model is not configured, so this answer was assembled from the calculated results."
     if method == "deterministic":
         text = fallback.answer(session, question, product_id)
 
@@ -125,7 +125,7 @@ async def ask(session: ToolSession, question: str, session_id: str, product_id: 
                                      original_text=text, unverified_values=unverified,
                                      replacement_text=replacement))
         text, method, model = replacement, "deterministic", None
-        notice = "Gemini's answer quoted figures no tool returned, so it was replaced by the calculated answer."
+        notice = "The AI answer quoted figures no tool returned, so it was replaced by the calculated answer."
         pool = collect_numbers(session.outputs) | collect_numbers(context)
         unverified = unverified_numbers(text, pool)
     return AssistantAnswer(

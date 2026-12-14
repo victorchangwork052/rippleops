@@ -10,11 +10,12 @@ import { AgentBoard, countAgents, reduceSteps } from "@/features/agents/agent-bo
 import { GuardrailCounter, GuardrailLog } from "@/features/agents/guardrail-log";
 import { RunInsights } from "@/features/agents/run-insights";
 import { errorMessage, runWorkflow } from "@/lib/api";
+import { serviceName } from "@/lib/format";
 import type { AgentNode, AgentStep, WorkflowRun } from "@/lib/types";
 
 export function ModeBadge({ mode, model }: { mode: WorkflowRun["mode"]; model: string | null }) {
   return mode === "adk_gemini" ? (
-    <Badge tone="primary" title={model ?? undefined}><Bot aria-hidden /> Google ADK · {model ?? "Gemini"}</Badge>
+    <Badge tone="primary" title={model ?? undefined}><Bot aria-hidden /> AI agents</Badge>
   ) : (
     <Badge tone="neutral"><Bot aria-hidden /> Agents in deterministic mode</Badge>
   );
@@ -84,7 +85,7 @@ export function AgentRunLive({ eventId, onFinished }: { eventId: string; onFinis
           aria-valuemax={total} aria-valuenow={done} aria-label="Agents finished">
           <div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${(done / total) * 100}%` }} />
         </div>
-        {run?.notice && <p className="mt-2 text-xs text-subtle">{run.notice}</p>}
+        {run?.notice && <p className="mt-2 text-xs text-subtle">{serviceName(run.notice)}</p>}
       </Card>
 
       {(caught.length > 0 || run) && (
