@@ -4,6 +4,7 @@ import { Cpu, FlaskConical, PackageOpen, Percent, Plus, Ship, Trash2 } from "luc
 import { useId, type ReactNode } from "react";
 
 import { Button, inputClass } from "@/components/ui";
+import { useT } from "@/lib/i18n";
 import { APPROVAL_LABEL, signedPct } from "@/lib/format";
 import type { AlternativeComparison, Reference, ScenarioRequest } from "@/lib/types";
 
@@ -38,11 +39,12 @@ export function formFromInputs(inputs: ScenarioRequest): ScenarioForm {
 }
 
 function Group({ icon: Icon, title, children }: { icon: typeof Cpu; title: string; children: ReactNode }) {
+  const tr = useT();
   return (
     <fieldset className="space-y-2.5 border-t border-border px-5 py-4 first:border-t-0">
-      <legend className="sr-only">{title}</legend>
+      <legend className="sr-only">{tr(title)}</legend>
       <div className="flex items-center gap-2 text-[13px] font-semibold text-text">
-        <Icon className="size-4 text-subtle" aria-hidden /> {title}
+        <Icon className="size-4 text-subtle" aria-hidden /> {tr(title)}
       </div>
       {children}
     </fieldset>
@@ -66,6 +68,7 @@ function AdjustmentRows({ rows, options, onChange, addLabel, kind }: {
   addLabel: string;
   kind: string;
 }) {
+  const tr = useT();
   const id = useId();
   const used = new Set(rows.map((r) => r.key));
   const next = options.find((o) => !used.has(o.value));
@@ -76,12 +79,12 @@ function AdjustmentRows({ rows, options, onChange, addLabel, kind }: {
           <select aria-label={`${kind} ${i + 1}`} value={row.key} className={inputClass}
             onChange={(e) => onChange(rows.map((r, j) => (j === i ? { ...r, key: e.target.value } : r)))}>
             {options.filter((o) => o.value === row.key || !used.has(o.value)).map((o) => (
-              <option key={o.value} value={o.value}>{o.label}</option>
+              <option key={o.value} value={o.value}>{tr(o.label)}</option>
             ))}
           </select>
-          <PercentInput id={`${id}-${i}`} label={`${kind} ${i + 1} change in percent`} value={row.pct}
+          <PercentInput id={`${id}-${i}`} label={tr("{0} {1} change in percent", kind, i + 1)} value={row.pct}
             onChange={(v) => onChange(rows.map((r, j) => (j === i ? { ...r, pct: v } : r)))} />
-          <Button variant="ghost" size="icon" aria-label={`Remove ${kind} ${i + 1}`} className="shrink-0"
+          <Button variant="ghost" size="icon" aria-label={tr("Remove {0} {1}", kind, i + 1)} className="shrink-0"
             onClick={() => onChange(rows.filter((_, j) => j !== i))}>
             <Trash2 aria-hidden />
           </Button>
@@ -89,7 +92,7 @@ function AdjustmentRows({ rows, options, onChange, addLabel, kind }: {
       ))}
       {next && (
         <Button variant="ghost" size="sm" onClick={() => onChange([...rows, { key: next.value, pct: "0" }])}>
-          <Plus aria-hidden /> {addLabel}
+          <Plus aria-hidden /> {tr(addLabel)}
         </Button>
       )}
     </div>
@@ -105,6 +108,7 @@ export function ScenarioControls({ form, onChange, partId, alternatives, referen
   running: boolean;
   onRun: () => void;
 }) {
+  const tr = useT();
   const ids = { rep: useId(), thr: useId() };
   const materialOptions = reference.materials.map((m) => ({
     value: m.material_code,
@@ -113,42 +117,42 @@ export function ScenarioControls({ form, onChange, partId, alternatives, referen
   const laneOptions = reference.shipping_lanes.map((l) => ({
     value: l.shipping_lane_id,
     // Compact label ("TW → US · Ocean") so it fits next to the percent input.
-    label: `${l.shipping_lane_id.split("-")[0]} → ${l.shipping_lane_id.split("-")[1]} · ${l.mode}`,
+    label: `${l.shipping_lane_id.split("-")[0]} → ${l.shipping_lane_id.split("-")[1]} · ${tr(l.mode)}`,
   }));
 
   return (
     <form onSubmit={(e) => { e.preventDefault(); onRun(); }}>
-      <Group icon={Cpu} title="Component">
-        <label htmlFor={ids.rep} className="block text-[13px] text-muted">Replace {partId} with</label>
+      <Group icon={Cpu} title={tr("Component")}>
+        <label htmlFor={ids.rep} className="block text-[13px] text-muted">{tr("Replace {0} with", partId)}</label>
         <select id={ids.rep} value={form.replacement} className={inputClass}
           onChange={(e) => onChange({ ...form, replacement: e.target.value })}>
-          <option value="">Keep {partId} (no replacement)</option>
+          <option value="">{tr("Keep {0} (no replacement)", partId)}</option>
           {alternatives.map((a) => (
             <option key={a.part_id} value={a.part_id}>
-              {a.part_id} · {APPROVAL_LABEL[a.default_approval]}
-              {a.unit_price_delta_pct != null ? ` · ${signedPct(a.unit_price_delta_pct)} price` : ""}
+              {a.part_id} · {tr(APPROVAL_LABEL[a.default_approval])}
+              {a.unit_price_delta_pct != null ? tr(" · {0} price", signedPct(a.unit_price_delta_pct)) : ""}
             </option>
           ))}
         </select>
       </Group>
-      <Group icon={PackageOpen} title="Commodity">
-        <AdjustmentRows kind="Material" rows={form.materials} options={materialOptions} addLabel="Add material"
+      <Group icon={PackageOpen} title={tr("Commodity")}>
+        <AdjustmentRows kind={tr("Material")} rows={form.materials} options={materialOptions} addLabel="Add material"
           onChange={(materials) => onChange({ ...form, materials })} />
       </Group>
-      <Group icon={Ship} title="Freight">
-        <AdjustmentRows kind="Shipping lane" rows={form.freight} options={laneOptions} addLabel="Add shipping lane"
+      <Group icon={Ship} title={tr("Freight")}>
+        <AdjustmentRows kind={tr("Shipping lane")} rows={form.freight} options={laneOptions} addLabel="Add shipping lane"
           onChange={(freight) => onChange({ ...form, freight })} />
       </Group>
-      <Group icon={Percent} title="Threshold">
+      <Group icon={Percent} title={tr("Threshold")}>
         <div className="flex items-center justify-between gap-3">
-          <label htmlFor={ids.thr} className="text-[13px] text-muted">Target gross margin</label>
-          <PercentInput id={ids.thr} label="Target gross margin in percent" value={form.threshold}
+          <label htmlFor={ids.thr} className="text-[13px] text-muted">{tr("Target gross margin")}</label>
+          <PercentInput id={ids.thr} label={tr("Target gross margin in percent")} value={form.threshold}
             onChange={(threshold) => onChange({ ...form, threshold })} />
         </div>
       </Group>
       <div className="border-t border-border px-5 py-4">
         <Button type="submit" size="lg" className="w-full" disabled={running}>
-          <FlaskConical aria-hidden /> {running ? "Calculating…" : "Run Scenario"}
+          <FlaskConical aria-hidden /> {running ? tr("Calculating…") : tr("Run Scenario")}
         </Button>
       </div>
     </form>

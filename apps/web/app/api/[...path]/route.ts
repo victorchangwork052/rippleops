@@ -3,6 +3,7 @@
 import type { NextRequest } from "next/server";
 
 import { AUTH_COOKIE, DEFAULT_WORKSPACE, sessionWorkspace } from "@/lib/auth";
+import { LANG_COOKIE, LANG_HEADER, toLang } from "@/lib/i18n/core";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,8 @@ async function proxy(req: NextRequest, ctx: { params: Promise<{ path: string[] }
   }
   // proxy.ts has already checked the session; tell the API whose workspace this is.
   headers.set("x-rippleops-workspace", sessionWorkspace(req.cookies.get(AUTH_COOKIE)?.value) ?? DEFAULT_WORKSPACE);
+  // New AI text is written in the language the page is shown in.
+  headers.set(LANG_HEADER, toLang(req.cookies.get(LANG_COOKIE)?.value));
   if (process.env.API_SHARED_KEY) headers.set("x-rippleops-key", process.env.API_SHARED_KEY);
   const hasBody = !["GET", "HEAD"].includes(req.method);
   try {

@@ -18,9 +18,11 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
+import { LangSwitch } from "@/components/lang-switch";
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui";
 import { Assistant } from "@/features/assistant/assistant";
+import { useT } from "@/lib/i18n";
 import { api, errorMessage } from "@/lib/api";
 import { useCurrentEvent } from "@/lib/current-event";
 import { cn } from "@/lib/utils";
@@ -39,6 +41,7 @@ const NAV: { href: string; label: string; icon: LucideIcon; eventScoped?: boolea
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
+  const tr = useT();
   const pathname = usePathname();
   const router = useRouter();
   const { eventId, setEventId } = useCurrentEvent();
@@ -70,9 +73,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-border bg-surface md:flex">
         <Link href="/" className="flex items-center gap-2.5 px-5 py-5">
           <Logo className="size-8" />
-          <span className="text-[17px] font-semibold tracking-tight">RippleOps</span>
+          <span className="text-[17px] font-semibold tracking-tight">{tr("RippleOps")}</span>
         </Link>
-        <nav aria-label="Primary" className="flex-1 space-y-0.5 px-3">
+        <nav aria-label={tr("Primary")} className="flex-1 space-y-0.5 px-3">
           {NAV.map((item) => {
             const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
             const href = item.eventScoped && eventId ? `${item.href}?event=${encodeURIComponent(eventId)}` : item.href;
@@ -87,18 +90,19 @@ export function AppShell({ children }: { children: ReactNode }) {
                 )}
               >
                 <item.icon className="size-5" aria-hidden />
-                {item.label}
+                {tr(item.label)}
               </Link>
             );
           })}
         </nav>
         <div className="space-y-2 border-t border-border p-3">
-          {resetError && <p className="px-1 text-xs text-critical">{resetError}</p>}
+          <LangSwitch className="px-1" />
+          {resetError && <p className="px-1 text-xs text-critical">{tr(resetError)}</p>}
           <Button variant="ghost" size="sm" className="w-full justify-start" onClick={resetDemo} disabled={resetting}>
             <RotateCcw aria-hidden className={cn(resetting && "animate-spin")} />
-            {resetting ? "Resetting…" : "Reset Demo"}
+            {resetting ? tr("Resetting…") : tr("Reset Demo")}
           </Button>
-          <p className="px-1 text-[11px] leading-snug text-subtle">Fictional demo data. All figures are calculated, not generated.</p>
+          <p className="px-1 text-[11px] leading-snug text-subtle">{tr("Fictional demo data. All figures are calculated, not generated.")}</p>
         </div>
       </aside>
 
@@ -106,15 +110,16 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* Compact navigation for tablet widths */}
         <header className="flex items-center gap-2 overflow-x-auto border-b border-border bg-surface px-4 py-2 md:hidden">
           <span className="mr-2 flex items-center gap-2 font-semibold">
-            <Logo className="size-5" /> RippleOps
+            <Logo className="size-5" />{" "}{tr("RippleOps")}
           </span>
+          <LangSwitch className="shrink-0" />
           {NAV.map((item) => (
             <Link
               key={item.href}
               href={item.eventScoped && eventId ? `${item.href}?event=${eventId}` : item.href}
-              className="rounded-md px-2 py-1 text-sm text-muted hover:bg-surface-muted"
+              className="shrink-0 whitespace-nowrap rounded-md px-2 py-1 text-sm text-muted hover:bg-surface-muted"
             >
-              {item.label}
+              {tr(item.label)}
             </Link>
           ))}
         </header>

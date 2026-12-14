@@ -15,6 +15,7 @@ fixture is shown and labelled "Cached".
 from __future__ import annotations
 
 import json
+import re
 from collections import defaultdict
 from functools import lru_cache
 from pathlib import Path
@@ -84,7 +85,9 @@ def _domain(web: Any) -> str:
 
 def _sentence(text: str) -> str:
     text = text.strip()
-    return text if text[-1:] in ".!?" else text + "."
+    if text[-1:] in ".!?。！？":
+        return text
+    return text + ("。" if re.search(r"[\u3400-\u9fff]", text) else ".")
 
 
 def findings_from_grounding(metadata: Any) -> list[MarketFinding]:

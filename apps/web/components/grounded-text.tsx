@@ -3,6 +3,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 import { Badge } from "@/components/ui";
+import { useT } from "@/lib/i18n";
+import { isForeign } from "@/lib/i18n/core";
 import { serviceName } from "@/lib/format";
 import type { NumberReference, SourceKind } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -48,15 +50,26 @@ const TOOL_INFO: Record<string, { basis: string; how: string }> = {
 type Segment = string | NumberReference;
 
 /** Split `text` around each referenced number, in order of appearance. */
+/** Each reference is placed at the next free spot its figure appears; a translated sentence may reorder figures. */
 function segments(text: string, refs: NumberReference[]): Segment[] {
+  const marks: { at: number; end: number; ref: NumberReference }[] = [];
+  for (const ref of refs) {
+    const raw = text.includes(ref.raw) ? ref.raw : ref.raw.replace(/\s*(pts?|percentage points)$/i, "");
+    for (let i = text.indexOf(raw); i >= 0; i = text.indexOf(raw, i + 1)) {
+      const end = i + raw.length;
+      const insideNumber = /[\w$,.\-]/.test(text.slice(Math.max(0, i - 1), i).replace(/[,.]/, (c) => (/\d/.test(text[i - 2] ?? "") ? c : "")))
+        || /^(?:[,.]?\d|[A-Za-z])/.test(text.slice(end)) || marks.some((m) => i < m.end && end > m.at);
+      if (insideNumber) continue;
+      marks.push({ at: i, end, ref: raw === ref.raw ? ref : { ...ref, raw } });
+      break;
+    }
+  }
   const out: Segment[] = [];
   let at = 0;
-  for (const ref of refs) {
-    const i = text.indexOf(ref.raw, at);
-    if (i < 0) continue;
-    if (i > at) out.push(text.slice(at, i));
-    out.push(ref);
-    at = i + ref.raw.length;
+  for (const m of marks.sort((x, y) => x.at - y.at)) {
+    if (m.at > at) out.push(text.slice(at, m.at));
+    out.push(m.ref);
+    at = m.end;
   }
   if (at < text.length) out.push(text.slice(at));
   return out;
@@ -73,6 +86,7 @@ function formatValue(v: number, raw: string): string {
  * (and previews on hover). Escape or a click elsewhere closes it.
  */
 function NumberChip({ reference }: { reference: NumberReference }) {
+  const tr = useT();
   const id = useId();
   const [pinned, setPinned] = useState(false);
   const [hover, setHover] = useState(false);
@@ -100,38 +114,50 @@ function NumberChip({ reference }: { reference: NumberReference }) {
 
   return (
     <span ref={root} className="relative inline-block" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
-      <button type="button" aria-expanded={open} aria-controls={id} aria-label={`${reference.raw}: show source`}
+      <button type="button" aria-expanded={open} aria-controls={id} aria-label={tr("{0}: show source", reference.raw)}
         onClick={() => setPinned((p) => !p)}
         className={cn("cursor-pointer rounded-sm underline decoration-dotted decoration-[1.5px] underline-offset-[3px] outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
           matched ? "decoration-primary" : "decoration-warning")}>
         {reference.raw}
       </button>
-      <span id={id} role="dialog" aria-label={`Source of ${reference.raw}`}
+      <span id={id} role="dialog" aria-label={tr("Source of {0}", reference.raw)}
         className={cn("absolute bottom-full left-0 z-30 mb-1.5 w-72 max-w-[80vw] rounded-xl border border-border bg-surface p-3 text-left text-xs font-normal leading-snug shadow-[0_4px_12px_rgba(16,24,40,0.08)]",
           open ? "block" : "hidden")}>
         {matched ? (
           <>
             <span className="flex items-center justify-between gap-2">
               <span className="num text-sm font-semibold text-text">{formatValue(reference.value, reference.raw)}</span>
-              <Badge tone={s.kind === "CALCULATED" ? "primary" : "neutral"} className="text-[11px]">{KIND[s.kind].tag}</Badge>
+              <Badge tone={s.kind === "CALCULATED" ? "primary" : "neutral"} className="text-[11px]">{tr(KIND[s.kind].tag)}</Badge>
             </span>
-            <span className="mt-1.5 block text-text">{serviceName(s.label)}</span>
-            <span className="mt-1 block text-muted"><span className="font-medium text-text">Source:</span> <code className="text-[11px]">{s.tool}</code>
+            <span className="mt-1.5 block text-text">{tr(serviceName(s.label))}</span>
+            <span className="mt-1 block text-muted"><span className="font-medium text-text">{tr("Source:")}</span> <code className="text-[11px]">{s.tool}</code>
               <span className="mt-0.5 block break-all font-mono text-[11px] text-subtle">{s.path}</span></span>
             {info && (
               <>
-                <span className="mt-1 block text-muted"><span className="font-medium text-text">Basis:</span> {info.basis}</span>
-                <span className="mt-1 block text-muted"><span className="font-medium text-text">How:</span> {info.how}</span>
+                <span className="mt-1 block text-muted"><span className="font-medium text-text">{tr("Basis:")}</span> {tr(info.basis)}</span>
+                <span className="mt-1 block text-muted"><span className="font-medium text-text">{tr("How:")}</span> {tr(info.how)}</span>
               </>
             )}
-            <span className="mt-1.5 block text-subtle">{KIND[s.kind].origin}</span>
-            <span className="mt-1 block text-subtle">The wording around it may be an AI explanation; this figure was matched to the tool output, not re-derived.</span>
+            <span className="mt-1.5 block text-subtle">{tr(KIND[s.kind].origin)}</span>
+            <span className="mt-1 block text-subtle">{tr("The wording around it may be an AI explanation; this figure was matched to the tool output, not re-derived.")}</span>
           </>
         ) : (
-          <span className="block text-warning">This figure does not match any tool output. Treat it as unconfirmed.</span>
+          <span className="block text-warning">{tr("This figure does not match any tool output. Treat it as unconfirmed.")}</span>
         )}
       </span>
     </span>
+  );
+}
+
+/** Marks AI text that is still in the language it was written in. */
+export function OriginalTag({ text }: { text: string }) {
+  const tr = useT();
+  if (!isForeign(tr.lang, tr(text))) return null;
+  return (
+    <Badge className="mr-1.5 align-middle text-[11px]"
+      title={tr("Written by the AI before the language was switched. Run the agents again to get it in this language.")}>
+      {tr.lang === "zh" ? tr("Original in English") : tr("Original in Chinese")}
+    </Badge>
   );
 }
 
@@ -141,23 +167,27 @@ export function GroundedText({ text, references, className }: {
   references?: NumberReference[] | null;
   className?: string;
 }) {
+  const tr = useT();
   const refs = references ?? [];
+  const shown = tr(text);
   return (
     <p className={className}>
-      {segments(text, refs).map((seg, i) => (typeof seg === "string" ? seg : <NumberChip key={i} reference={seg} />))}
+      <OriginalTag text={text} />
+      {segments(shown, refs).map((seg, i) => (typeof seg === "string" ? seg : <NumberChip key={i} reference={seg} />))}
     </p>
   );
 }
 
 /** Compact row of the source kinds a text used: Calculated · Notice text · Web source · Demo fixture. */
 export function SourceTags({ references, className }: { references?: NumberReference[] | null; className?: string }) {
+  const tr = useT();
   const used = new Set((references ?? []).flatMap((r) => (r.source ? [r.source.kind] : [])));
   if (!used.size) return null;
   return (
-    <div className={cn("flex flex-wrap items-center gap-1.5", className)} aria-label="Sources of the figures">
-      <span className="text-[11px] text-subtle">Figures from:</span>
+    <div className={cn("flex flex-wrap items-center gap-1.5", className)} aria-label={tr("Sources of the figures")}>
+      <span className="text-[11px] text-subtle">{tr("Figures from:")}</span>
       {KIND_ORDER.filter((k) => used.has(k)).map((k) => (
-        <Badge key={k} tone={k === "CALCULATED" ? "primary" : "neutral"} className="text-[11px]">{KIND[k].tag}</Badge>
+        <Badge key={k} tone={k === "CALCULATED" ? "primary" : "neutral"} className="text-[11px]">{tr(KIND[k].tag)}</Badge>
       ))}
     </div>
   );

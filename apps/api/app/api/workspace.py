@@ -16,6 +16,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from app.ai.language import LANG_HEADER, reset_language, set_language
 from app.config import get_settings
 from app.services.state_store import save_workspace
 from app.services.store import WORKSPACE_DEFAULT, reset_workspace, set_workspace
@@ -47,9 +48,11 @@ class WorkspaceMiddleware:
             return
         workspace = workspace_from(headers.get("x-rippleops-workspace"))
         token = set_workspace(workspace)
+        lang = set_language(headers.get(LANG_HEADER))
         try:
             await self.app(scope, receive, send)  # returns after the whole (streamed) response is sent
         finally:
+            reset_language(lang)
             reset_workspace(token)
             if scope["method"] != "OPTIONS" and scope["path"] not in OPEN_PATHS:
                 await run_in_threadpool(save_workspace, workspace)

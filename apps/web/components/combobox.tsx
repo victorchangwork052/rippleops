@@ -4,6 +4,7 @@ import { Check, ChevronDown, Search } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { inputClass } from "@/components/ui";
+import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 export interface ComboOption {
@@ -32,6 +33,7 @@ export function Combobox({ id, value, onChange, options, placeholder, required, 
   required?: boolean;
   emptyText?: string;
 }) {
+  const tr = useT();
   const listId = useId();
   const wrap = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -115,7 +117,7 @@ export function Combobox({ id, value, onChange, options, placeholder, required, 
         onChange={(e) => { setQuery(e.target.value); onChange(e.target.value); setOpen(true); setActive(0); }}
         onKeyDown={onKeyDown}
       />
-      <button type="button" tabIndex={-1} aria-label="Show options"
+      <button type="button" tabIndex={-1} aria-label={tr("Show options")}
         className="absolute right-1.5 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-md text-subtle hover:text-text"
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => { if (open) close(); else { document.getElementById(id)?.focus(); openList(); } }}>
@@ -129,7 +131,7 @@ export function Combobox({ id, value, onChange, options, placeholder, required, 
       {open && (
         <ul ref={list} id={listId} role="listbox"
           className="absolute z-30 mt-1 max-h-72 w-full overflow-y-auto rounded-lg border border-border bg-surface py-1 shadow-lg">
-          {filtered.length === 0 && <li className="px-3 py-2 text-sm text-subtle">{emptyText}</li>}
+          {filtered.length === 0 && <li className="px-3 py-2 text-sm text-subtle">{tr(emptyText)}</li>}
           {filtered.map((o, i) => {
             const header = o.group && o.group !== filtered[i - 1]?.group ? o.group : null;
             return (

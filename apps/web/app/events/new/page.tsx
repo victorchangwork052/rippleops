@@ -17,6 +17,7 @@ import { useId, useMemo, useRef, useState, type DragEvent } from "react";
 import { AgentRunLive } from "@/features/agents/agent-run-live";
 import { Combobox, type ComboOption } from "@/components/combobox";
 import { ApprovalBadge, Badge, Button, Card, CardHeader, ErrorState, Field, LoadingState, PageHeader, inputClass } from "@/components/ui";
+import { useT } from "@/lib/i18n";
 import { api, errorMessage } from "@/lib/api";
 import { useCurrentEvent } from "@/lib/current-event";
 import type { EventCreate, EventFormOptions, EventType, ParsedNotice } from "@/lib/types";
@@ -37,6 +38,7 @@ const EMPTY: EventCreate = {
 };
 
 export default function NewEventPage() {
+  const tr = useT();
   const { setEventId } = useCurrentEvent();
   const [mode, setMode] = useState<Mode | null>(null);
   const [parsing, setParsing] = useState(false);
@@ -114,9 +116,9 @@ export default function NewEventPage() {
     return (
       <div className="space-y-6">
         <PageHeader
-          eyebrow={<Link href="/events" className="inline-flex items-center gap-1 text-sm text-muted hover:text-text"><ArrowLeft className="size-4" aria-hidden /> Events</Link>}
-          title="Change Response"
-          description="A team of AI agents traces the impact, evaluates sourcing, re-plans production and drafts the response. Every number comes from a tool."
+          eyebrow={<Link href="/events" className="inline-flex items-center gap-1 text-sm text-muted hover:text-text"><ArrowLeft className="size-4" aria-hidden />{" "}{tr("Events")}</Link>}
+          title={tr("Change Response")}
+          description={tr("A team of AI agents traces the impact, evaluates sourcing, re-plans production and drafts the response. Every number comes from a tool.")}
         />
         <AgentRunLive eventId={analyzingEvent} />
       </div>
@@ -126,16 +128,16 @@ export default function NewEventPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <PageHeader
-        eyebrow={<Link href="/events" className="inline-flex items-center gap-1 text-sm text-muted hover:text-text"><ArrowLeft className="size-4" aria-hidden /> Events</Link>}
-        title="New Change Event"
-        description="Start from a supplier notice or describe the change yourself. RippleOps extracts the key facts for you to review."
+        eyebrow={<Link href="/events" className="inline-flex items-center gap-1 text-sm text-muted hover:text-text"><ArrowLeft className="size-4" aria-hidden />{" "}{tr("Events")}</Link>}
+        title={tr("New Change Event")}
+        description={tr("Start from a supplier notice or describe the change yourself. RippleOps extracts the key facts for you to review.")}
       />
 
       <div className="grid gap-3 md:grid-cols-3">
-        <ModeCard icon={CloudUpload} title="Upload Supplier Notice" text="PDF, TXT, or DOCX up to 2 MB" active={mode === "upload"}
+        <ModeCard icon={CloudUpload} title={tr("Upload Supplier Notice")} text={tr("PDF, TXT, or DOCX up to 2 MB")} active={mode === "upload"}
           onClick={() => { setMode("upload"); setFields(null); setParsed(null); setParseError(null); }} />
-        <ModeCard icon={PenLine} title="Enter Change Manually" text="Type the part and dates yourself" active={mode === "manual"} onClick={chooseManual} />
-        <ModeCard icon={FileText} title="Preview Demo Notice" text="NovaChip MCU-X100 discontinuation · read-only preview" active={mode === "demo"} onClick={chooseDemo} />
+        <ModeCard icon={PenLine} title={tr("Enter Change Manually")} text={tr("Type the part and dates yourself")} active={mode === "manual"} onClick={chooseManual} />
+        <ModeCard icon={FileText} title={tr("Preview Demo Notice")} text={tr("NovaChip MCU-X100 discontinuation · read-only preview")} active={mode === "demo"} onClick={chooseDemo} />
       </div>
 
       {mode === "upload" && !fields && (
@@ -144,18 +146,18 @@ export default function NewEventPage() {
 
       {mode === "demo" && noticeText && (
         <Card>
-          <CardHeader icon={FileText} title="Supplier notice" description="novachip_mcu_x100_eol_notice.txt · preview only, nothing is created yet" />
-          <pre className="max-h-56 overflow-y-auto whitespace-pre-wrap px-5 py-4 font-sans text-[13px] leading-relaxed text-muted">{noticeText}</pre>
+          <CardHeader icon={FileText} title={tr("Supplier notice")} description={tr("novachip_mcu_x100_eol_notice.txt · preview only, nothing is created yet")} />
+          <pre className="max-h-56 overflow-y-auto whitespace-pre-wrap px-5 py-4 font-sans text-[13px] leading-relaxed text-muted">{tr(noticeText)}</pre>
         </Card>
       )}
 
-      {parsing && <Card><LoadingState label="Reading the notice and extracting the change…" /></Card>}
+      {parsing && <Card><LoadingState label={tr("Reading the notice and extracting the change…")} /></Card>}
 
       {parseError && (
-        <ErrorState title="We couldn't read this notice" message={parseError}
+        <ErrorState title={tr("We couldn't read this notice")} message={parseError}
           action={<div className="flex flex-wrap gap-2">
-            <Button variant="secondary" size="sm" onClick={useDemoData}>Use Extracted Demo Data</Button>
-            <Button variant="ghost" size="sm" onClick={chooseManual}>Enter the part manually</Button>
+            <Button variant="secondary" size="sm" onClick={useDemoData}>{tr("Use Extracted Demo Data")}</Button>
+            <Button variant="ghost" size="sm" onClick={chooseManual}>{tr("Enter the part manually")}</Button>
           </div>} />
       )}
 
@@ -168,6 +170,7 @@ export default function NewEventPage() {
 }
 
 function ModeCard({ icon: Icon, title, text, active, onClick }: { icon: LucideIcon; title: string; text: string; active: boolean; onClick: () => void }) {
+  const tr = useT();
   return (
     <button type="button" onClick={onClick} aria-pressed={active}
       className={cn("flex items-start gap-3 rounded-xl border bg-surface p-4 text-left transition-colors hover:border-primary-border",
@@ -176,14 +179,15 @@ function ModeCard({ icon: Icon, title, text, active, onClick }: { icon: LucideIc
         <Icon className="size-5" aria-hidden />
       </span>
       <span>
-        <span className="block font-semibold text-text">{title}</span>
-        <span className="block text-sm text-muted">{text}</span>
+        <span className="block font-semibold text-text">{tr(title)}</span>
+        <span className="block text-sm text-muted">{tr(text)}</span>
       </span>
     </button>
   );
 }
 
 function UploadZone({ onFile, onError, disabled }: { onFile: (f: File) => void; onError: (m: string) => void; disabled: boolean }) {
+  const tr = useT();
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
 
@@ -204,10 +208,10 @@ function UploadZone({ onFile, onError, disabled }: { onFile: (f: File) => void; 
         over ? "border-primary bg-primary-soft/40" : "border-border-strong")}
     >
       <CloudUpload className="size-8 text-primary" aria-hidden />
-      <p className="mt-3 font-semibold">Drop a supplier notice here</p>
-      <p className="text-sm text-muted">PDF, TXT, or DOCX</p>
-      <Button variant="secondary" className="mt-4" disabled={disabled} onClick={() => input.current?.click()}>Choose file</Button>
-      <input ref={input} type="file" accept={ACCEPT} className="sr-only" aria-label="Upload supplier notice"
+      <p className="mt-3 font-semibold">{tr("Drop a supplier notice here")}</p>
+      <p className="text-sm text-muted">{tr("PDF, TXT, or DOCX")}</p>
+      <Button variant="secondary" className="mt-4" disabled={disabled} onClick={() => input.current?.click()}>{tr("Choose file")}</Button>
+      <input ref={input} type="file" accept={ACCEPT} className="sr-only" aria-label={tr("Upload supplier notice")}
         onChange={(e) => accept(e.target.files?.[0])} />
     </div>
   );
@@ -227,6 +231,7 @@ function ExtractedFields({ fields, parsed, onChange, submitting, submitError, on
   onSubmit: () => void;
   onUseDemoData: () => void;
 }) {
+  const tr = useT();
   const id = useId();
   const set = (k: keyof EventCreate) => (e: { target: { value: string } }) => onChange({ ...fields, [k]: e.target.value });
   const { data: options } = useLoad(api.eventOptions, "event-options", { refetchOnReset: false });
@@ -235,12 +240,12 @@ function ExtractedFields({ fields, parsed, onChange, submitting, submitError, on
 
   return (
     <Card className="fade-in">
-      <CardHeader icon={Sparkles} title={parsed ? "Extracted change" : "Change details"}
-        description={parsed ? "Review and correct the fields before analyzing." : "Enter the affected part and key dates."}
+      <CardHeader icon={Sparkles} title={parsed ? tr("Extracted change") : tr("Change details")}
+        description={parsed ? tr("Review and correct the fields before analyzing.") : tr("Enter the affected part and key dates.")}
         action={parsed && (
           parsed.extraction_method === "gemini"
-            ? <Badge tone="primary"><Sparkles aria-hidden /> Extracted by AI{parsed.confidence != null ? ` · ${Math.round(parsed.confidence * 100)}% confidence` : ""}</Badge>
-            : <Badge tone="neutral">Rule-based extraction{parsed.fallback_reason ? " (AI model unavailable)" : ""}</Badge>
+            ? <Badge tone="primary"><Sparkles aria-hidden />{" "}{tr("Extracted by AI{0}", parsed.confidence != null ? tr(" · {0}% confidence", Math.round(parsed.confidence * 100)) : "")}</Badge>
+            : <Badge tone="neutral">{tr("Rule-based extraction{0}", parsed.fallback_reason ? tr(" (AI model unavailable)") : "")}</Badge>
         )} />
       <form className="space-y-5 p-5" onSubmit={(e) => { e.preventDefault(); onSubmit(); }}>
         {v && (
@@ -249,46 +254,46 @@ function ExtractedFields({ fields, parsed, onChange, submitting, submitError, on
             {v.part_found ? <CircleCheck className="mt-0.5 size-4 text-success" aria-hidden /> : <TriangleAlert className="mt-0.5 size-4 text-warning" aria-hidden />}
             <div>
               {v.part_found
-                ? <p className="text-text"><strong>{fields.part_id}</strong> matched <strong>{v.part_name}</strong> in the product data{v.supplier_matches ? ", supplied by " + v.supplier_name : ""}.</p>
-                : <p className="text-text">We couldn&apos;t identify a valid part number in this notice. Review the extracted information or enter the part manually.</p>}
+                ? <p className="text-text"><strong>{fields.part_id}</strong>{" "}{tr.rich("matched {0} in the product data{1}.", <strong>{v.part_name}</strong>, v.supplier_matches ? tr(", supplied by ") + v.supplier_name : "")}</p>
+                : <p className="text-text">{tr("We couldn't identify a valid part number in this notice. Review the extracted information or enter the part manually.")}</p>}
               {v.warnings.map((w) => <p key={w} className="mt-0.5 text-muted">{w}</p>)}
             </div>
           </div>
         )}
         <div className="grid gap-4 md:grid-cols-2">
-          <Field label="Event type" htmlFor={`${id}-type`}>
+          <Field label={tr("Event type")} htmlFor={`${id}-type`}>
             <select id={`${id}-type`} className={inputClass} value={fields.event_type} onChange={set("event_type")}>
-              {EVENT_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+              {EVENT_TYPES.map((t) => <option key={t.value} value={t.value}>{tr(t.label)}</option>)}
             </select>
           </Field>
-          <Field label="Supplier" htmlFor={`${id}-sup`}>
+          <Field label={tr("Supplier")} htmlFor={`${id}-sup`}>
             <Combobox id={`${id}-sup`} value={fields.supplier_name ?? ""} options={picks.suppliers}
-              onChange={(supplier_name) => onChange({ ...fields, supplier_name })} placeholder="Search suppliers" />
+              onChange={(supplier_name) => onChange({ ...fields, supplier_name })} placeholder={tr("Search suppliers")} />
           </Field>
-          <Field label="Affected part" htmlFor={`${id}-part`} hint="Part number as it appears in the BOM">
+          <Field label={tr("Affected part")} htmlFor={`${id}-part`} hint={tr("Part number as it appears in the BOM")}>
             <Combobox id={`${id}-part`} required value={fields.part_id} options={picks.parts}
               onChange={(part_id) => onChange({ ...fields, part_id, supplier_name: picks.supplierOf(part_id) ?? fields.supplier_name })}
-              placeholder="Search part number or name" emptyText="No matching parts" />
+              placeholder={tr("Search part number or name")} emptyText={tr("No matching parts")} />
           </Field>
-          <Field label="Recommended replacement" htmlFor={`${id}-alt`}>
+          <Field label={tr("Recommended replacement")} htmlFor={`${id}-alt`}>
             <Combobox id={`${id}-alt`} value={fields.recommended_alternative_part_id ?? ""} options={picks.replacements}
-              onChange={(alt) => onChange({ ...fields, recommended_alternative_part_id: alt })} placeholder="Optional · search parts" />
+              onChange={(alt) => onChange({ ...fields, recommended_alternative_part_id: alt })} placeholder={tr("Optional · search parts")} />
           </Field>
-          <Field label="Last time buy" htmlFor={`${id}-ltb`}>
+          <Field label={tr("Last time buy")} htmlFor={`${id}-ltb`}>
             <input id={`${id}-ltb`} type="date" className={inputClass} value={fields.last_time_buy_date ?? ""} onChange={set("last_time_buy_date")} />
           </Field>
-          <Field label="Last ship date" htmlFor={`${id}-lsd`}>
+          <Field label={tr("Last ship date")} htmlFor={`${id}-lsd`}>
             <input id={`${id}-lsd`} type="date" className={inputClass} value={fields.last_ship_date ?? ""} onChange={set("last_ship_date")} />
           </Field>
         </div>
         {submitError && (
-          <ErrorState title="We couldn't create this event" message={submitError}
-            action={<Button type="button" variant="secondary" size="sm" onClick={onUseDemoData}>Use Extracted Demo Data</Button>} />
+          <ErrorState title={tr("We couldn't create this event")} message={submitError}
+            action={<Button type="button" variant="secondary" size="sm" onClick={onUseDemoData}>{tr("Use Extracted Demo Data")}</Button>} />
         )}
         <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4">
-          <p className="text-xs text-subtle">Nothing is created until you click Analyze Impact. It creates a new event and runs the agents.</p>
+          <p className="text-xs text-subtle">{tr("Nothing is created until you click Analyze Impact. It creates a new event and runs the agents.")}</p>
           <Button type="submit" size="lg" disabled={submitting || !fields.part_id.trim()}>
-            <Play aria-hidden /> {submitting ? "Starting analysis…" : "Analyze Impact"}
+            <Play aria-hidden /> {submitting ? tr("Starting analysis…") : tr("Analyze Impact")}
           </Button>
         </div>
       </form>

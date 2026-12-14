@@ -17,6 +17,7 @@ from app.agents import fallback
 from app.ai import prompts
 from app.ai.gemini import GeminiUnavailable, thinking
 from app.ai.grounding import collect_numbers, session_references, unverified_numbers
+from app.ai.language import language_rule, versioned
 from app.config import get_settings
 from app.models.assistant import AssistantAnswer, Grounding, ToolCall
 from app.models.workflow import GuardrailEvent
@@ -77,7 +78,7 @@ async def _run_agent(session: ToolSession, question: str, session_id: str, conte
         name="rippleops_orchestrator",
         model=get_settings().gemini_model,
         description="Explains change impact using deterministic BOM, cost and scenario tools.",
-        instruction=prompts.ASSISTANT + "\nCurrent context (JSON):\n" + json.dumps(context),
+        instruction=prompts.ASSISTANT + language_rule() + "\nCurrent context (JSON):\n" + json.dumps(context),
         tools=build_tools(session),
         generate_content_config=types.GenerateContentConfig(thinking_config=thinking()),
     )
@@ -101,7 +102,7 @@ async def ask(session: ToolSession, question: str, session_id: str, product_id: 
     text = ""
     if settings.gemini_configured:
         try:
-            with Timer("agent_run", prompt_version=prompts.ASSISTANT_VERSION, model=settings.gemini_model):
+            with Timer("agent_run", prompt_version=versioned(prompts.ASSISTANT_VERSION), model=settings.gemini_model):
                 text = await asyncio.wait_for(
                     _run_agent(session, question, f"{session_id}-{session.event.event_id}", context), TIMEOUT_S)
             method, model = "adk_gemini", settings.gemini_model

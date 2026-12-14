@@ -3,6 +3,8 @@ import { Inter } from "next/font/google";
 
 import { AppShell } from "@/components/app-shell";
 import { CurrentEventProvider } from "@/lib/current-event";
+import { LangProvider } from "@/lib/i18n";
+import { getLang } from "@/lib/i18n/server";
 
 import "./globals.css";
 
@@ -13,13 +15,16 @@ export const metadata: Metadata = {
   description: "Trace product dependencies, quantify financial impact, simulate scenarios, and coordinate the next action.",
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const lang = await getLang();
   return (
-    <html lang="en" className={inter.variable}>
+    <html lang={lang === "zh" ? "zh-Hant" : "en"} className={inter.variable}>
       <body>
-        <CurrentEventProvider>
-          <AppShell>{children}</AppShell>
-        </CurrentEventProvider>
+        <LangProvider lang={lang}>
+          <CurrentEventProvider>
+            <AppShell>{children}</AppShell>
+          </CurrentEventProvider>
+        </LangProvider>
       </body>
     </html>
   );

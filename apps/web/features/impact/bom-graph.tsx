@@ -20,6 +20,7 @@ import { Box, Boxes, Cpu, Maximize } from "lucide-react";
 import { memo, useMemo, useState } from "react";
 
 import { Button, RISK_META } from "@/components/ui";
+import { useT } from "@/lib/i18n";
 import type { GraphEdgeData, GraphNodeData, ImpactAnalysis } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -68,6 +69,7 @@ function layout(analysis: ImpactAnalysis): Map<string, { x: number; y: number }>
 }
 
 function ImpactNode({ data }: NodeProps<Node<NodeData>>) {
+  const tr = useT();
   const isFg = data.item_type === "FINISHED_GOOD";
   const isComp = data.item_type === "COMPONENT";
   const Icon = isComp ? Cpu : isFg ? Box : Boxes;
@@ -90,13 +92,13 @@ function ImpactNode({ data }: NodeProps<Node<NodeData>>) {
       <div className="min-w-0 flex-1 leading-tight">
         <div className="flex items-center gap-1.5">
           <span className="truncate text-[12.5px] font-semibold text-text">{data.id}</span>
-          {isComp && <span className="rounded bg-critical px-1 text-[9.5px] font-semibold text-white">EOL</span>}
+          {isComp && <span className="rounded bg-critical px-1 text-[9.5px] font-semibold text-white">{tr("EOL")}</span>}
         </div>
-        <div className="truncate text-[11px] text-subtle">{data.subtitle}</div>
+        <div className="truncate text-[11px] text-subtle">{tr(data.subtitle)}</div>
       </div>
       {isFg && data.effective_component_qty != null && (
         <span className="num shrink-0 rounded-md bg-surface-muted px-1.5 py-0.5 text-[11px] font-semibold text-text"
-          title={`Uses ${data.effective_component_qty} units of the affected component`}>
+          title={tr("Uses {0} units of the affected component", data.effective_component_qty)}>
           {data.effective_component_qty}×
         </span>
       )}
@@ -106,6 +108,7 @@ function ImpactNode({ data }: NodeProps<Node<NodeData>>) {
 }
 
 function QtyEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data }: EdgeProps<Edge<EdgeData>>) {
+  const tr = useT();
   const [hover, setHover] = useState(false);
   const [path, labelX, labelY] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition });
   const qty = data?.qty ?? 1;
@@ -122,7 +125,7 @@ function QtyEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targe
               hover ? "border-primary bg-primary text-white" : "border-border bg-white text-muted")}
             style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
           >
-            {hover ? `Qty per parent: ${qty}` : `×${qty}`}
+            {hover ? tr("Qty per parent: {0}", qty) : `×${qty}`}
           </div>
         </EdgeLabelRenderer>
       )}
@@ -143,6 +146,7 @@ function GraphInner({ analysis, selection, onSelect }: {
   selection: GraphSelection | null;
   onSelect: (s: GraphSelection | null) => void;
 }) {
+  const tr = useT();
   const flow = useReactFlow();
   const positions = useMemo(() => layout(analysis), [analysis]);
 
@@ -168,7 +172,7 @@ function GraphInner({ analysis, selection, onSelect }: {
       data: { ...n, subtitle, selected: selection?.nodeId === n.id, dimmed: highlight ? !highlight.nodes.has(n.id) : false },
       draggable: false,
       connectable: false,
-      ariaLabel: `${n.id}, ${subtitle}${n.risk_level ? `, ${RISK_META[n.risk_level].label} risk` : ""}`,
+      ariaLabel: `${n.id}, ${subtitle}${n.risk_level ? `, ${tr("{0} risk", RISK_META[n.risk_level].label)}` : ""}`,
     };
   });
 
@@ -203,7 +207,7 @@ function GraphInner({ analysis, selection, onSelect }: {
       </ReactFlow>
       <div className="absolute right-3 top-3 flex gap-2">
         <Button variant="secondary" size="sm" onClick={() => { onSelect(null); void flow.fitView({ padding: 0.08, duration: 300 }); }}>
-          <Maximize aria-hidden /> Reset View
+          <Maximize aria-hidden />{" "}{tr("Reset View")}
         </Button>
       </div>
       <Legend />
@@ -212,12 +216,13 @@ function GraphInner({ analysis, selection, onSelect }: {
 }
 
 function Legend() {
+  const tr = useT();
   return (
     <div className="pointer-events-none absolute bottom-3 right-3 flex flex-wrap items-center gap-3 rounded-lg border border-border bg-white/95 px-3 py-1.5 text-[11px] text-muted">
-      <span className="flex items-center gap-1"><Cpu className="size-3.5 text-critical" aria-hidden /> Affected component</span>
-      <span className="flex items-center gap-1"><Boxes className="size-3.5" aria-hidden /> Assembly</span>
-      <span className="flex items-center gap-1"><Box className="size-3.5 text-primary" aria-hidden /> Finished product</span>
-      <span className="num">×n = qty per parent</span>
+      <span className="flex items-center gap-1"><Cpu className="size-3.5 text-critical" aria-hidden />{" "}{tr("Affected component")}</span>
+      <span className="flex items-center gap-1"><Boxes className="size-3.5" aria-hidden />{" "}{tr("Assembly")}</span>
+      <span className="flex items-center gap-1"><Box className="size-3.5 text-primary" aria-hidden />{" "}{tr("Finished product")}</span>
+      <span className="num">{tr("×n = qty per parent")}</span>
     </div>
   );
 }

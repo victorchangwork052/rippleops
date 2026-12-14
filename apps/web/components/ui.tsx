@@ -4,6 +4,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { CircleAlert, CircleCheck, CircleDashed, LoaderCircle, TriangleAlert, type LucideIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
+import { useT } from "@/lib/i18n";
 import { APPROVAL_LABEL } from "@/lib/format";
 import type { ApprovalStatus, RiskLevel } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -126,24 +127,26 @@ export const RISK_META: Record<RiskLevel, { label: string; tone: "critical" | "h
 
 /** Risk is always shown with an icon and a word, never color alone. */
 export function RiskBadge({ level, suffix = "" }: { level: RiskLevel; suffix?: string }) {
+  const tr = useT();
   const m = RISK_META[level];
   return (
     <Badge tone={m.tone}>
       <m.icon aria-hidden />
-      {m.label}
+      {tr(m.label)}
       {suffix}
     </Badge>
   );
 }
 
 export function ApprovalBadge({ status }: { status: ApprovalStatus | null | undefined }) {
+  const tr = useT();
   const s = status ?? "NONE";
   const tone = s === "APPROVED" ? "success" : s === "VALIDATION_REQUIRED" ? "warning" : "critical";
   const Icon = s === "APPROVED" ? CircleCheck : s === "VALIDATION_REQUIRED" ? TriangleAlert : CircleAlert;
   return (
     <Badge tone={tone}>
       <Icon aria-hidden />
-      {APPROVAL_LABEL[s]}
+      {tr(APPROVAL_LABEL[s])}
     </Badge>
   );
 }
@@ -206,12 +209,13 @@ export function ErrorState({
   message: string;
   action?: ReactNode;
 }) {
+  const tr = useT();
   return (
     <div role="alert" className="flex items-start gap-3 rounded-xl border border-critical-border bg-critical-soft p-4">
       <CircleAlert className="mt-0.5 size-5 shrink-0 text-critical" aria-hidden />
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold text-critical">{title}</p>
-        <p className="mt-0.5 text-sm text-text">{message}</p>
+        <p className="text-sm font-semibold text-critical">{tr(title)}</p>
+        <p className="mt-0.5 text-sm text-text">{tr(message)}</p>
         {action && <div className="mt-3">{action}</div>}
       </div>
     </div>

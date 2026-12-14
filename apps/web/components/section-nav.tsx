@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 export interface NavSection {
@@ -17,7 +18,8 @@ export const SECTION_ANCHOR = "scroll-mt-16";
  * such as /planning?event=EVT-2001#last-time-buy opens straight at it, also when the
  * section only renders after data has loaded.
  */
-export function SectionNav({ sections, label = "On this page" }: { sections: NavSection[]; label?: string }) {
+export function SectionNav({ sections, label }: { sections: NavSection[]; label?: string }) {
+  const tr = useT();
   const [active, setActive] = useState<string | null>(null);
   const ids = sections.map((s) => s.id).join(",");
 
@@ -53,7 +55,7 @@ export function SectionNav({ sections, label = "On this page" }: { sections: Nav
   }
 
   return (
-    <nav aria-label={label}
+    <nav aria-label={label ?? tr("On this page")}
       className="sticky top-0 z-20 -mx-1 flex gap-1.5 overflow-x-auto border-b border-border bg-bg/95 px-1 py-2 backdrop-blur supports-[backdrop-filter]:bg-bg/80">
       {sections.map((s) => (
         <a key={s.id} href={`#${s.id}`} onClick={(e) => go(e, s.id)} aria-current={active === s.id ? "true" : undefined}
@@ -61,7 +63,7 @@ export function SectionNav({ sections, label = "On this page" }: { sections: Nav
             active === s.id
               ? "border-primary/30 bg-primary-soft text-primary"
               : "border-border bg-surface text-muted hover:bg-surface-muted hover:text-text")}>
-          {s.label}
+          {tr(s.label)}
         </a>
       ))}
     </nav>

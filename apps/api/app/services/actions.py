@@ -322,8 +322,8 @@ def summary_facts(analysis: ImpactAnalysis, scenario: ScenarioResult) -> dict[st
 _UNFORMATTED = re.compile(
     r"(?<![\w$.,-])\d{4,}\.\d+"
     r"|(?<![\w$.,-])\d{5,}\b"
-    r"|(?<![\w$.,-])0\.\d+(?!\d|\s*(?:%|pts?\b|percentage))"
-    r"|\b\d+[- ]horizon\b")
+    r"|(?<![\w$.,-])0\.\d+(?!\d|\s*(?:%|pts?\b|percentage|個百分點))"
+    r"|\b\d+[- ]horizon\b", re.ASCII)  # ASCII: a Chinese character next to a number does not hide it
 
 
 def unformatted_numbers(text: str) -> list[str]:

@@ -9,20 +9,23 @@ import { Badge, Card, ErrorState, LoadingState, buttonVariants } from "@/compone
 import { AgentBoard, countAgents, reduceSteps } from "@/features/agents/agent-board";
 import { GuardrailCounter, GuardrailLog } from "@/features/agents/guardrail-log";
 import { RunInsights } from "@/features/agents/run-insights";
+import { useT } from "@/lib/i18n";
 import { errorMessage, runWorkflow } from "@/lib/api";
 import { serviceName } from "@/lib/format";
 import type { AgentNode, AgentStep, WorkflowRun } from "@/lib/types";
 
 export function ModeBadge({ mode, model }: { mode: WorkflowRun["mode"]; model: string | null }) {
+  const tr = useT();
   return mode === "adk_gemini" ? (
-    <Badge tone="primary" title={model ?? undefined}><Bot aria-hidden /> AI agents</Badge>
+    <Badge tone="primary" title={model ?? undefined}><Bot aria-hidden />{" "}{tr("AI agents")}</Badge>
   ) : (
-    <Badge tone="neutral"><Bot aria-hidden /> Agents in deterministic mode</Badge>
+    <Badge tone="neutral"><Bot aria-hidden />{" "}{tr("Agents in deterministic mode")}</Badge>
   );
 }
 
 /** Starts the multi-agent change response and shows every agent and tool step as it happens. */
 export function AgentRunLive({ eventId, onFinished }: { eventId: string; onFinished?: (run: WorkflowRun) => void }) {
+  const tr = useT();
   const started = useRef(false);
   const [tree, setTree] = useState<AgentNode | null>(null);
   const [mode, setMode] = useState<{ mode: WorkflowRun["mode"]; model: string | null } | null>(null);
@@ -56,8 +59,8 @@ export function AgentRunLive({ eventId, onFinished }: { eventId: string; onFinis
       .finally(() => window.clearInterval(timer));
   }, [eventId]);
 
-  if (error) return <ErrorState title="The agents couldn't finish" message={error} />;
-  if (!tree) return <Card><LoadingState label="Starting the RippleOps agents…" /></Card>;
+  if (error) return <ErrorState title={tr("The agents couldn't finish")} message={error} />;
+  if (!tree) return <Card><LoadingState label={tr("Starting the RippleOps agents…")} /></Card>;
 
   const states = reduceSteps(steps);
   const total = countAgents(tree);
@@ -73,19 +76,19 @@ export function AgentRunLive({ eventId, onFinished }: { eventId: string; onFinis
       <Card className="px-5 py-4">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <h2 className="text-[17px] font-semibold text-text">
-            {run ? (run.status === "COMPLETED" ? "Change response ready" : "The response did not finish") : "RippleOps agents are working…"}
+            {run ? (run.status === "COMPLETED" ? tr("Change response ready") : tr("The response did not finish")) : tr("RippleOps agents are working…")}
           </h2>
           {mode && <ModeBadge mode={mode.mode} model={mode.model} />}
           <span className="num flex items-center gap-1.5 text-sm text-muted"><Timer className="size-4" aria-hidden />
             {run?.duration_ms != null ? `${(run.duration_ms / 1000).toFixed(1)} s` : `${elapsed} s`}</span>
-          <span className="num text-sm text-muted">{done} of {total} agents · {tools} tool calls</span>
+          <span className="num text-sm text-muted">{tr("{0} of {1} agents · {2} tool calls", done, total, tools)}</span>
           <GuardrailCounter checked={run?.figures_checked} replaced={caught.length} />
         </div>
         <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-muted" role="progressbar" aria-valuemin={0}
-          aria-valuemax={total} aria-valuenow={done} aria-label="Agents finished">
+          aria-valuemax={total} aria-valuenow={done} aria-label={tr("Agents finished")}>
           <div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${(done / total) * 100}%` }} />
         </div>
-        {run?.notice && <p className="mt-2 text-xs text-subtle">{serviceName(run.notice)}</p>}
+        {run?.notice && <p className="mt-2 text-xs text-subtle">{tr(serviceName(run.notice))}</p>}
       </Card>
 
       {(caught.length > 0 || run) && (
@@ -94,14 +97,14 @@ export function AgentRunLive({ eventId, onFinished }: { eventId: string; onFinis
 
       {run?.status === "COMPLETED" && (
         <Card className="fade-in border-primary-border px-5 py-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-primary">Executive brief</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-primary">{tr("Executive brief")}</p>
           {brief && <GroundedText text={brief.text} references={brief.references} className="mt-1.5 max-w-4xl text-[15px] leading-relaxed text-text" />}
           {brief && <SourceTags references={brief.references} className="mt-2" />}
           <div className="mt-4 flex flex-wrap gap-2">
-            <Link href={`/planning${q}`} className={buttonVariants()}><Factory aria-hidden /> Review Plan {run.proposed_plan_id}</Link>
-            <Link href={`/sourcing${q}`} className={buttonVariants({ variant: "secondary" })}><Scale aria-hidden /> Sourcing Options</Link>
-            <Link href={`/analysis${q}`} className={buttonVariants({ variant: "secondary" })}><Network aria-hidden /> Impact Analysis</Link>
-            <Link href={`/actions${q}`} className={buttonVariants({ variant: "secondary" })}><ClipboardCheck aria-hidden /> Action Plan</Link>
+            <Link href={`/planning${q}`} className={buttonVariants()}><Factory aria-hidden />{" "}{tr("Review Plan {0}", run.proposed_plan_id)}</Link>
+            <Link href={`/sourcing${q}`} className={buttonVariants({ variant: "secondary" })}><Scale aria-hidden />{" "}{tr("Sourcing Options")}</Link>
+            <Link href={`/analysis${q}`} className={buttonVariants({ variant: "secondary" })}><Network aria-hidden />{" "}{tr("Impact Analysis")}</Link>
+            <Link href={`/actions${q}`} className={buttonVariants({ variant: "secondary" })}><ClipboardCheck aria-hidden />{" "}{tr("Action Plan")}</Link>
           </div>
         </Card>
       )}

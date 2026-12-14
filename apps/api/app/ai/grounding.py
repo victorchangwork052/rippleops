@@ -16,10 +16,14 @@ from app.models.grounding import NumberReference, SourceKind, SourceRef
 # A number not glued to letters/hyphens (so P300, MCU-X100, EVT-2001 are ignored).
 _NUM = re.compile(
     r"(?<![A-Za-z0-9_\-])(?P<neg>[-−])?\$?(?P<num>\d{1,3}(?:,\d{3})+|\d+)(?:\.(?P<dec>\d+))?"
-    r"\s?(?P<suffix>[KkMm](?![A-Za-z])|%|\s?pts?\b|\s?percentage points\b)?")
+    r"\s?(?P<suffix>[KkMm](?![A-Za-z])|[萬億]|%|\s?pts?(?![A-Za-z])|\s?percentage points\b)?")
 _NUM_IN_TEXT = re.compile(r"-?\d+(?:\.\d+)?")
 ALWAYS_OK = {0.0, 1.0, 2.0, 3.0, 100.0}
 _MONTH_BEFORE = re.compile(r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s+$", re.IGNORECASE)
+# 2027 年 1 月 30 日: 月 follows the month and precedes the day. "6 個月" is a duration, so it is checked.
+_ZH_MONTH_AFTER = re.compile(r"\s?月")
+_ZH_MONTH_BEFORE = re.compile(r"月\s?$")
+_SCALE = {"m": 1e6, "k": 1e3, "萬": 1e4, "億": 1e8}
 
 
 def collect_numbers(obj: Any, out: set[float] | None = None) -> set[float]:
@@ -64,11 +68,14 @@ def _mentions(text: str) -> list[_Mention]:
         raw = m.group(0).strip()
         if _MONTH_BEFORE.search(text[max(0, m.start() - 12):m.start()]):
             continue  # day of month in a written date
+        before, after = text[max(0, m.start() - 2):m.start()], text[m.end():]
+        if _ZH_MONTH_AFTER.match(after) or _ZH_MONTH_BEFORE.search(before) and after.lstrip().startswith("日"):
+            continue  # month or day in a Chinese date
         digits = m.group("num").replace(",", "")
         dec = m.group("dec") or ""
         value = float(f"{digits}.{dec}" if dec else digits)
         suffix = (m.group("suffix") or "").strip().lower()
-        scale = 1_000_000.0 if suffix == "m" else 1_000.0 if suffix == "k" else 1.0
+        scale = _SCALE.get(suffix, 1.0)
         target = value * scale
         # Half a unit in the last shown decimal place, at the shown scale.
         tol = 0.5 * (10 ** -len(dec)) * scale + 1e-9

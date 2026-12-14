@@ -8,6 +8,7 @@ from typing import Any, TypeVar
 
 from pydantic import BaseModel
 
+from app.ai.language import language_rule, versioned
 from app.config import get_settings
 from app.observability import Timer
 
@@ -52,13 +53,13 @@ def generate_structured(system: str, contents: list[Any], schema: type[T], *, pu
     from google.genai import types
 
     settings = get_settings()
-    with Timer("gemini_call", purpose=purpose, prompt_version=prompt_version, model=settings.gemini_model):
+    with Timer("gemini_call", purpose=purpose, prompt_version=versioned(prompt_version), model=settings.gemini_model):
         try:
             response = get_client().models.generate_content(
                 model=settings.gemini_model,
                 contents=contents,
                 config=types.GenerateContentConfig(
-                    system_instruction=system + STRICT_RULE, thinking_config=thinking(),
+                    system_instruction=system + STRICT_RULE + language_rule(), thinking_config=thinking(),
                     response_mime_type="application/json", response_schema=schema),
             )
         except GeminiUnavailable:
@@ -81,11 +82,12 @@ def generate_text(system: str, contents: list[Any], *, purpose: str, prompt_vers
     from google.genai import types
 
     settings = get_settings()
-    with Timer("gemini_call", purpose=purpose, prompt_version=prompt_version, model=settings.gemini_model):
+    with Timer("gemini_call", purpose=purpose, prompt_version=versioned(prompt_version), model=settings.gemini_model):
         try:
             response = get_client().models.generate_content(
                 model=settings.gemini_model, contents=contents,
-                config=types.GenerateContentConfig(system_instruction=system, thinking_config=thinking()))
+                config=types.GenerateContentConfig(system_instruction=system + language_rule(),
+                                                   thinking_config=thinking()))
         except GeminiUnavailable:
             raise
         except Exception as exc:  # noqa: BLE001

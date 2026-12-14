@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 
+import { LangSwitch } from "@/components/lang-switch";
 import { Logo } from "@/components/logo";
 import { Button, Card, Field, inputClass } from "@/components/ui";
 import { safeNext } from "@/lib/auth";
+import { getT } from "@/lib/i18n/server";
 
 export const metadata: Metadata = { title: "Sign in · RippleOps" };
 
@@ -11,20 +13,21 @@ export default async function LoginPage({
 }: {
   searchParams: Promise<{ next?: string; error?: string }>;
 }) {
+  const tr = await getT();
   const { next, error } = await searchParams;
   return (
-    <main className="grid min-h-screen place-items-center px-4">
-      <Card className="w-full max-w-sm p-7">
+    <main className="grid min-h-screen place-content-center justify-items-center gap-4 px-4">
+      <Card className="w-full max-w-sm p-7 sm:w-96">
         <div className="mb-6 flex items-center gap-2.5">
           <Logo className="size-9" />
           <div>
-            <p className="text-[17px] font-semibold tracking-tight">RippleOps</p>
-            <p className="text-sm text-muted">Change Impact Intelligence</p>
+            <p className="text-[17px] font-semibold tracking-tight">{tr("RippleOps")}</p>
+            <p className="text-sm text-muted">{tr("Change Impact Intelligence")}</p>
           </div>
         </div>
         <form action="/auth/login" method="post" className="space-y-4">
           <input type="hidden" name="next" value={safeNext(next)} />
-          <Field label="Password" htmlFor="password">
+          <Field label={tr("Password")} htmlFor="password">
             <input
               id="password"
               name="password"
@@ -39,18 +42,18 @@ export default async function LoginPage({
           </Field>
           {error && (
             <p id="login-error" role="alert" className="text-sm text-critical">
-              That password is not correct. Try again.
+              {tr("That password is not correct. Try again.")}
             </p>
           )}
           <Button type="submit" className="w-full">
-            Sign in
+            {tr("Sign in")}
           </Button>
         </form>
         <p className="mt-5 rounded-lg bg-surface-muted px-3 py-2.5 text-sm text-muted">
-          <span className="font-medium text-text">Judges:</span> sign in with password{" "}
-          <span className="num font-semibold text-text">0000</span>. It opens a separate judge workspace with the demo data.
+          <span className="font-medium text-text">{tr("Judges:")}</span>{" "}{tr.rich("sign in with password {0}. It opens a separate judge workspace with the demo data.", <span className="num font-semibold text-text">0000</span>)}
         </p>
       </Card>
+      <LangSwitch />
     </main>
   );
 }

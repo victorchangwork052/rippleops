@@ -43,6 +43,7 @@ from app.ai.grounding import (
     number_references,
     unverified_numbers,
 )
+from app.ai.language import language_rule, versioned
 from app.config import get_settings
 from app.models.workflow import AgentFinding, AgentNode, AgentStep, AgentUsage, GuardrailEvent, WorkflowRun
 from app.observability import Timer
@@ -428,7 +429,8 @@ def build_agents(ctx: EventContext, tools: WorkflowTools, rec: Recorder):
         agent_tools = [google_search] if tool_names == ["google_search"] else [fns[t] for t in tool_names]
         return LlmAgent(
             name=name, model=settings.gemini_model, description=desc,
-            instruction=COMMON.replace("{role}", label).replace("{event}", event) + "\n" + instruction,
+            instruction=COMMON.replace("{role}", label).replace("{event}", event) + "\n" + instruction
+            + language_rule(),
             tools=agent_tools, output_key=output_key, generate_content_config=config(name),
             on_model_error_callback=market_failed if name == "market_intelligence" else None,
             disallow_transfer_to_parent=True, disallow_transfer_to_peers=True,
@@ -542,7 +544,7 @@ async def execute(ctx: EventContext, run: WorkflowRun, queue: asyncio.Queue | No
     try:
         if run.mode == "adk_gemini":
             try:
-                with Timer("workflow_run", prompt_version=PROMPT_VERSION, model=run.model):
+                with Timer("workflow_run", prompt_version=versioned(PROMPT_VERSION), model=run.model):
                     await asyncio.wait_for(_run_adk(ctx, tools, rec), TIMEOUT_S)
             except Exception as exc:  # noqa: BLE001 - finish the remaining agents deterministically
                 log.warning("workflow_adk_failed", extra={"error_category": type(exc).__name__,

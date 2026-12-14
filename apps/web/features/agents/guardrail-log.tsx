@@ -4,6 +4,7 @@ import { ArrowRight, ShieldAlert, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Badge, Card, CardHeader } from "@/components/ui";
+import { useT } from "@/lib/i18n";
 import type { GuardrailEvent } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -26,10 +27,11 @@ function highlight(text: string, values: string[]): ReactNode[] {
 
 /** "N figures checked · M replaced" for the Agents page header. */
 export function GuardrailCounter({ checked, replaced }: { checked?: number | null; replaced: number }) {
+  const tr = useT();
   return (
     <span className="num flex items-center gap-1.5 whitespace-nowrap text-sm text-muted">
       {replaced ? <ShieldAlert className="size-4 text-warning" aria-hidden /> : <ShieldCheck className="size-4 text-success" aria-hidden />}
-      {checked != null ? `${checked.toLocaleString("en-US")} figures checked · ` : ""}{replaced} replaced
+      {tr("{0}{1} replaced", checked != null ? tr("{0} figures checked · ", checked.toLocaleString("en-US")) : "", replaced)}
     </span>
   );
 }
@@ -41,16 +43,17 @@ export function GuardrailLog({ events, checked, labels, pending = false }: {
   labels: Record<string, string>;
   pending?: boolean;
 }) {
+  const tr = useT();
   return (
     <Card className={cn(events.length > 0 && "border-warning-border")}>
-      <CardHeader icon={events.length ? ShieldAlert : ShieldCheck} title="Guardrail log"
-        description="Every figure an agent writes is checked against its tool outputs before anyone sees it."
+      <CardHeader icon={events.length ? ShieldAlert : ShieldCheck} title={tr("Guardrail log")}
+        description={tr("Every figure an agent writes is checked against its tool outputs before anyone sees it.")}
         action={<GuardrailCounter checked={checked} replaced={events.length} />} />
       {events.length === 0 ? (
         <div className="flex items-center gap-2.5 px-5 py-4 text-sm text-text">
           <ShieldCheck className="size-5 shrink-0 text-success" aria-hidden />
-          {pending ? "Checking figures as the agents write…"
-            : `All figures match tool outputs${checked != null ? ` (${checked.toLocaleString("en-US")} checked)` : ""}.`}
+          {pending ? tr("Checking figures as the agents write…")
+            : tr("All figures match tool outputs{0}.", checked != null ? tr(" ({0} checked)", checked.toLocaleString("en-US")) : "")}
         </div>
       ) : (
         <ul className="divide-y divide-border">
@@ -58,18 +61,18 @@ export function GuardrailLog({ events, checked, labels, pending = false }: {
             <li key={`${e.agent}-${e.at_ms}-${i}`} className="fade-in px-5 py-4">
               <div className="mb-2 flex flex-wrap items-center gap-2">
                 <span className="text-sm font-semibold text-text">{labels[e.agent] ?? e.agent}</span>
-                <Badge tone="warning">Caught {e.unverified_values.join(", ")}</Badge>
-                <span className="num text-xs text-subtle">at {(e.at_ms / 1000).toFixed(1)} s</span>
+                <Badge tone="warning">{tr("Caught {0}", e.unverified_values.join(", "))}</Badge>
+                <span className="num text-xs text-subtle">{tr("at {0} s", (e.at_ms / 1000).toFixed(1))}</span>
               </div>
               <div className="grid items-start gap-3 md:grid-cols-[1fr_auto_1fr]">
                 <div>
-                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Agent wrote</p>
+                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">{tr("Agent wrote")}</p>
                   <p className="text-sm leading-relaxed text-muted line-through decoration-warning/40">{highlight(e.original_text, e.unverified_values)}</p>
                 </div>
-                <ArrowRight className="hidden size-5 self-center text-subtle md:block" aria-label="replaced with" />
+                <ArrowRight className="hidden size-5 self-center text-subtle md:block" aria-label={tr("replaced with")} />
                 <div>
-                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Shown instead (calculated)</p>
-                  <p className="text-sm leading-relaxed text-text">{e.replacement_text}</p>
+                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">{tr("Shown instead (calculated)")}</p>
+                  <p className="text-sm leading-relaxed text-text">{tr(e.replacement_text)}</p>
                 </div>
               </div>
             </li>

@@ -19,8 +19,10 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 
+import { OriginalTag } from "@/components/grounded-text";
 import { Badge, Button, Card, EmptyState, ErrorState, LoadingState, PageHeader } from "@/components/ui";
 import { GroundingBadge, SourceBadge } from "@/features/assistant/ai-badges";
+import { useT } from "@/lib/i18n";
 import { api, errorMessage } from "@/lib/api";
 import { NoEventSelected } from "@/components/event-gate";
 import { useCurrentEvent } from "@/lib/current-event";
@@ -51,6 +53,7 @@ async function loadPlan(eventId: string, scenarioId: string | null): Promise<Act
 }
 
 function ActionsView() {
+  const tr = useT();
   const params = useSearchParams();
   const { eventId: current, setEventId } = useCurrentEvent();
   const eventId = params.get("event") ?? current;
@@ -78,38 +81,38 @@ function ActionsView() {
 
   if (!eventId) {
     return (
-      <NoEventSelected icon={ListChecks} description="Analyze a change first; RippleOps then turns the results into a cross-functional plan." />
+      <NoEventSelected icon={ListChecks} description={tr("Analyze a change first; RippleOps then turns the results into a cross-functional plan.")} />
     );
   }
 
   const q = `?event=${encodeURIComponent(eventId)}`;
   const header = (
     <PageHeader
-      eyebrow={<Link href={`/scenarios${q}`} className="inline-flex items-center gap-1 text-sm text-muted hover:text-text"><ArrowLeft className="size-4" aria-hidden /> Scenario Simulator</Link>}
-      title="Recommended Response"
-      description="Turn analysis into a coordinated cross-functional plan."
+      eyebrow={<Link href={`/scenarios${q}`} className="inline-flex items-center gap-1 text-sm text-muted hover:text-text"><ArrowLeft className="size-4" aria-hidden />{" "}{tr("Scenario Simulator")}</Link>}
+      title={tr("Recommended Response")}
+      description={tr("Turn analysis into a coordinated cross-functional plan.")}
       actions={plan.data && (
         <Button variant="secondary" onClick={generate} disabled={generating}>
-          <RotateCcw aria-hidden className={cn(generating && "animate-spin")} /> {generating ? "Regenerating…" : "Regenerate"}
+          <RotateCcw aria-hidden className={cn(generating && "animate-spin")} /> {generating ? tr("Regenerating…") : tr("Regenerate")}
         </Button>
       )}
     />
   );
 
   if (plan.loading || (generating && !plan.data)) {
-    return <div className="space-y-6">{header}<Card><LoadingState label="Preparing recommendations from the calculated results…" /></Card></div>;
+    return <div className="space-y-6">{header}<Card><LoadingState label={tr("Preparing recommendations from the calculated results…")} /></Card></div>;
   }
   if (plan.error) return <div className="space-y-6">{header}<ErrorState message={plan.error} /></div>;
 
   return (
     <div className="space-y-6">
       {header}
-      {genError && <ErrorState title="We couldn't generate the plan" message={genError} />}
+      {genError && <ErrorState title={tr("We couldn't generate the plan")} message={genError} />}
       {!plan.data ? (
         <Card>
-          <EmptyState icon={ListChecks} title="No action plan yet"
-            description="Generate a response grounded in the latest scenario. Every action cites the calculated facts behind it."
-            actions={<Button onClick={generate} disabled={generating}><Sparkles aria-hidden /> Generate Response</Button>} />
+          <EmptyState icon={ListChecks} title={tr("No action plan yet")}
+            description={tr("Generate a response grounded in the latest scenario. Every action cites the calculated facts behind it.")}
+            actions={<Button onClick={generate} disabled={generating}><Sparkles aria-hidden />{" "}{tr("Generate Response")}</Button>} />
         </Card>
       ) : (
         <PlanView plan={plan.data} eventId={eventId} onUpdate={(a) => plan.setData({ ...plan.data!, actions: plan.data!.actions.map((x) => (x.action_id === a.action_id ? a : x)) })} />
@@ -134,6 +137,7 @@ function approvalOf(view: PlanningView | null): PlanApproval | null {
 const slug = (d: string) => d.toLowerCase().replace(/[^a-z]+/g, "-").replace(/(^-|-$)/g, "");
 
 function PlanView({ plan, eventId, onUpdate }: { plan: ActionPlan; eventId: string; onUpdate: (a: Action) => void }) {
+  const tr = useT();
   const open = plan.actions.filter((a) => a.status !== "DONE").length;
   // Only the approval status is read here; this does not run or change anything.
   const planning = useLoad(() => api.planning(eventId), `planning|${eventId}`);
@@ -162,17 +166,17 @@ function PlanView({ plan, eventId, onUpdate }: { plan: ActionPlan; eventId: stri
         <div className="flex flex-wrap items-center gap-2">
           <SourceBadge ai={plan.method === "gemini"} model={plan.model} />
           <GroundingBadge grounding={plan.grounding} />
-          <Badge tone="neutral">Scenario: {plan.scenario_name}</Badge>
-          <Badge tone="neutral">{open} of {plan.actions.length} open</Badge>
+          <Badge tone="neutral">{tr("Scenario: {0}", plan.scenario_name)}</Badge>
+          <Badge tone="neutral">{tr("{0} of {1} open", open, plan.actions.length)}</Badge>
         </div>
-        <p className="mt-3 max-w-4xl text-[15px] leading-relaxed text-text">{plan.summary}</p>
+        <p className="mt-3 max-w-4xl text-[15px] leading-relaxed text-text"><OriginalTag text={plan.summary} />{tr(plan.summary)}</p>
       </Card>
 
-      <nav aria-label="Departments" className="sticky top-0 z-20 -mx-1 flex flex-wrap gap-1.5 border-b border-border bg-bg/95 px-1 py-2 backdrop-blur">
-        <DeptChip label="All" count={plan.actions.length} open={open} active={!filter} onClick={() => choose(null)} />
+      <nav aria-label={tr("Departments")} className="sticky top-0 z-20 -mx-1 flex flex-wrap gap-1.5 border-b border-border bg-bg/95 px-1 py-2 backdrop-blur">
+        <DeptChip label={tr("All")} count={plan.actions.length} open={open} active={!filter} onClick={() => choose(null)} />
         {present.map((d) => {
           const items = plan.actions.filter((a) => a.department === d.name);
-          return <DeptChip key={d.name} icon={d.icon} label={d.name} count={items.length}
+          return <DeptChip key={d.name} icon={d.icon} label={tr(d.name)} count={items.length}
             open={items.filter((a) => a.status !== "DONE").length} active={filter === d.name} onClick={() => choose(d.name)} />;
         })}
       </nav>
@@ -184,8 +188,8 @@ function PlanView({ plan, eventId, onUpdate }: { plan: ActionPlan; eventId: stri
             <Card key={d.name} id={slug(d.name)} className="fade-in scroll-mt-16">
               <div className="flex items-center gap-2.5 border-b border-border px-5 py-3.5">
                 <span className="grid size-8 place-items-center rounded-lg bg-primary-soft text-primary"><d.icon className="size-[18px]" aria-hidden /></span>
-                <h2 className="text-[15px] font-semibold">{d.name}</h2>
-                <span className="text-xs text-subtle">{items.length} action{items.length > 1 ? "s" : ""}</span>
+                <h2 className="text-[15px] font-semibold">{tr(d.name)}</h2>
+                <span className="text-xs text-subtle">{tr("{0} action{1}", items.length, items.length > 1 ? "s" : "")}</span>
               </div>
               <ul className="divide-y divide-border">
                 {items.map((a) => <ActionItem key={a.action_id} action={a} eventId={eventId} approval={approval} onUpdate={onUpdate} />)}
@@ -206,13 +210,14 @@ function DeptChip({ icon: Icon, label, count, open, active, onClick }: {
   active: boolean;
   onClick: () => void;
 }) {
+  const tr = useT();
   return (
     <button type="button" onClick={onClick} aria-pressed={active}
       className={cn("inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium transition-colors",
         active ? "border-primary/30 bg-primary-soft text-primary" : "border-border bg-surface text-muted hover:bg-surface-muted hover:text-text")}>
       {Icon && <Icon className="size-4" aria-hidden />}
-      {label}
-      <span className="num rounded-full bg-surface-muted px-1.5 text-[11px] text-text" title={`${open} open of ${count}`}>{open}/{count}</span>
+      {tr(label)}
+      <span className="num rounded-full bg-surface-muted px-1.5 text-[11px] text-text" title={tr("{0} open of {1}", open, count)}>{open}/{count}</span>
     </button>
   );
 }
@@ -223,6 +228,7 @@ function ActionItem({ action, eventId, approval, onUpdate }: {
   approval: PlanApproval | null;
   onUpdate: (a: Action) => void;
 }) {
+  const tr = useT();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function setStatus(status: ActionStatus) {
@@ -244,63 +250,64 @@ function ActionItem({ action, eventId, approval, onUpdate }: {
     <li className={cn("px-5 py-4", done && "opacity-60")}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
-          <span className="inline-flex items-center gap-1 font-medium text-text"><User className="size-3.5" aria-hidden /> {action.owner}</span>
+          <span className="inline-flex items-center gap-1 font-medium text-text"><User className="size-3.5" aria-hidden /> {tr(action.owner)}</span>
           <Badge tone={action.priority === "HIGH" ? "critical" : action.priority === "MEDIUM" ? "warning" : "neutral"}>
-            {action.priority === "HIGH" ? "High priority" : action.priority === "MEDIUM" ? "Medium priority" : "Low priority"}
+            {action.priority === "HIGH" ? tr("High priority") : action.priority === "MEDIUM" ? tr("Medium priority") : tr("Low priority")}
           </Badge>
         </div>
-        <label className="sr-only" htmlFor={`status-${action.action_id}`}>Status for {action.title}</label>
+        <label className="sr-only" htmlFor={`status-${action.action_id}`}>{tr("Status for {0}", tr(action.title))}</label>
         <select id={`status-${action.action_id}`} value={action.status} disabled={saving}
           onChange={(e) => setStatus(e.target.value as ActionStatus)}
           className="h-9 shrink-0 rounded-lg border border-border-strong bg-surface px-2 text-[13px] font-medium text-text">
-          {STATUS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+          {STATUS.map((s) => <option key={s.value} value={s.value}>{tr(s.label)}</option>)}
         </select>
       </div>
 
-      <p className="mt-2 text-[11px] font-semibold uppercase tracking-wide text-subtle">Next step</p>
-      <h3 className={cn("mt-0.5 font-semibold text-text", done && "line-through")}>{action.title}</h3>
+      <p className="mt-2 text-[11px] font-semibold uppercase tracking-wide text-subtle">{tr("Next step")}</p>
+      <h3 className={cn("mt-0.5 font-semibold text-text", done && "line-through")}>{tr(action.title)}</h3>
 
       {waits && (
         <p className="mt-2 inline-flex flex-wrap items-center gap-1.5 rounded-lg bg-warning-soft px-2.5 py-1.5 text-xs text-warning">
           <Hourglass className="size-3.5" aria-hidden />
-          {approval.state === "awaiting" ? `Waiting on production plan approval (${approval.label} proposed)` : "Waiting on a production plan to be proposed and approved"}
-          <Link href={planLink} className="font-medium underline">Production Plan</Link>
+          {approval.state === "awaiting" ? tr("Waiting on production plan approval ({0} proposed)", approval.label) : tr("Waiting on a production plan to be proposed and approved")}
+          <Link href={planLink} className="font-medium underline">{tr("Production Plan")}</Link>
         </p>
       )}
       {isApproval && approval && (
         <p className={cn("mt-2 inline-flex flex-wrap items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs",
           approval.state === "approved" ? "bg-success-soft text-success" : "bg-warning-soft text-warning")}>
           {approval.state === "approved" ? <CircleCheck className="size-3.5" aria-hidden /> : <Hourglass className="size-3.5" aria-hidden />}
-          {approval.state === "approved" ? `Approved: ${approval.label}` : approval.state === "awaiting" ? `Awaiting approval: ${approval.label}` : "No plan proposed yet"}
-          <span className="opacity-80">· decide on</span>
-          <Link href={planLink} className="font-medium underline">Production Plan</Link>
+          {approval.state === "approved" ? tr("Approved: {0}", approval.label) : approval.state === "awaiting" ? tr("Awaiting approval: {0}", approval.label) : tr("No plan proposed yet")}
+          <span className="opacity-80">{tr("· decide on")}</span>
+          <Link href={planLink} className="font-medium underline">{tr("Production Plan")}</Link>
         </p>
       )}
 
       {action.facts.length > 0 && (
         <div className="mt-2.5">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-subtle">Key facts</p>
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-subtle">{tr("Key facts")}</p>
           <div className="mt-1 flex flex-wrap gap-1.5">
-            {action.facts.map((f) => <span key={f} className="num rounded-md bg-surface-muted px-2 py-0.5 text-xs text-text">{f}</span>)}
+            {action.facts.map((f) => <span key={f} className="num rounded-md bg-surface-muted px-2 py-0.5 text-xs text-text">{tr(f)}</span>)}
           </div>
         </div>
       )}
 
       <details className="group mt-2.5">
         <summary className="cursor-pointer list-none text-xs font-medium text-primary hover:underline">
-          <span className="group-open:hidden">Why this step</span><span className="hidden group-open:inline">Hide reasoning</span>
+          <span className="group-open:hidden">{tr("Why this step")}</span><span className="hidden group-open:inline">{tr("Hide reasoning")}</span>
         </summary>
-        <p className="mt-1.5 text-sm leading-relaxed text-muted">{action.reason}</p>
-        {action.related_products.length > 0 && <p className="mt-1 text-xs text-subtle">Products: {action.related_products.join(", ")}</p>}
+        <p className="mt-1.5 text-sm leading-relaxed text-muted">{tr(action.reason)}</p>
+        {action.related_products.length > 0 && <p className="mt-1 text-xs text-subtle">{tr("Products: {0}", action.related_products.join(", "))}</p>}
       </details>
-      {error && <p role="alert" className="mt-2 text-xs text-critical">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-xs text-critical">{tr(error)}</p>}
     </li>
   );
 }
 
 export default function ActionsPage() {
+  const tr = useT();
   return (
-    <Suspense fallback={<LoadingState label="Loading actions…" />}>
+    <Suspense fallback={<LoadingState label={tr("Loading actions…")} />}>
       <ActionsView />
     </Suspense>
   );

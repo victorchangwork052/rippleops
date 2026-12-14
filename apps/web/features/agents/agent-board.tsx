@@ -19,6 +19,7 @@ import {
 
 import { GroundedText } from "@/components/grounded-text";
 import { Badge } from "@/components/ui";
+import { useT, type Translate } from "@/lib/i18n";
 import type { AgentFinding, AgentNode, AgentStep } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -95,15 +96,16 @@ export function countAgents(node: AgentNode): number {
   return node.kind === "llm" ? 1 : node.children.reduce((n, c) => n + countAgents(c), 0);
 }
 
-function argLabel(args: Record<string, unknown> | null): string {
+function argLabel(tr: Translate, args: Record<string, unknown> | null): string {
   if (!args) return "";
   const q = args.bridge_buy_qty;
-  if (typeof q === "number") return q ? ` · bridge buy ${q.toLocaleString("en-US")}` : " · no bridge buy";
+  if (typeof q === "number") return q ? tr(" · bridge buy {0}", q.toLocaleString("en-US")) : tr(" · no bridge buy");
   if (typeof args.plan_id === "string") return ` · ${args.plan_id}`;
   return "";
 }
 
 function AgentCard({ node, state, finding }: { node: AgentNode; state?: AgentState; finding?: AgentFinding }) {
+  const tr = useT();
   const Icon = AGENT_ICON[node.name] ?? Network;
   const status = state?.status ?? "idle";
   const text = finding?.text ?? state?.text;
@@ -122,16 +124,16 @@ function AgentCard({ node, state, finding }: { node: AgentNode; state?: AgentSta
           <Icon className="size-[18px]" aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold text-text">{node.label}</p>
-          <p className="truncate text-xs text-subtle">{node.description}</p>
+          <p className="truncate text-sm font-semibold text-text">{tr(node.label)}</p>
+          <p className="truncate text-xs text-subtle">{tr(node.description)}</p>
         </div>
         {node.thinking_level && (
-          <Badge tone="neutral" className="shrink-0" title="Model thinking level for this agent">
-            Thinking: {node.thinking_level}
+          <Badge tone="neutral" className="shrink-0" title={tr("Model thinking level for this agent")}>
+            {tr("Thinking: {0}", node.thinking_level)}
           </Badge>
         )}
-        {status === "running" && <LoaderCircle className="size-4 shrink-0 animate-spin text-primary" aria-label="Working" />}
-        {status === "done" && <CircleCheck className="size-4 shrink-0 text-success" aria-label="Done" />}
+        {status === "running" && <LoaderCircle className="size-4 shrink-0 animate-spin text-primary" aria-label={tr("Working")} />}
+        {status === "done" && <CircleCheck className="size-4 shrink-0 text-success" aria-label={tr("Done")} />}
       </div>
       {!!state?.tools.length && (
         <ul className="mt-2.5 space-y-1.5">
@@ -140,9 +142,9 @@ function AgentCard({ node, state, finding }: { node: AgentNode; state?: AgentSta
               <span className="flex items-center gap-1.5 font-medium text-text">
                 {t.done ? <CircleCheck className="size-3.5 shrink-0 text-success" aria-hidden />
                   : <LoaderCircle className="size-3.5 shrink-0 animate-spin text-primary" aria-hidden />}
-                <span className="truncate">{TOOL_LABEL[t.tool] ?? t.tool}{argLabel(t.args)}</span>
+                <span className="truncate">{tr(TOOL_LABEL[t.tool] ?? t.tool)}{argLabel(tr, t.args)}</span>
               </span>
-              {t.summary && <span className="num mt-0.5 block pl-5 text-muted">{t.summary}</span>}
+              {t.summary && <span className="num mt-0.5 block pl-5 text-muted">{tr(t.summary)}</span>}
             </li>
           ))}
         </ul>
@@ -153,12 +155,12 @@ function AgentCard({ node, state, finding }: { node: AgentNode; state?: AgentSta
             className="text-[13px] leading-relaxed text-text" />
           {finding && (
             <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {finding.method === "adk_gemini" ? <Badge tone="primary">AI generated</Badge> : <Badge tone="neutral">Calculated summary</Badge>}
+              {finding.method === "adk_gemini" ? <Badge tone="primary">{tr("AI generated")}</Badge> : <Badge tone="neutral">{tr("Calculated summary")}</Badge>}
               {finding.grounded ? (
-                <Badge tone="success"><CircleCheck aria-hidden /> Figures match tool outputs</Badge>
+                <Badge tone="success"><CircleCheck aria-hidden />{" "}{tr("Figures match tool outputs")}</Badge>
               ) : (
                 <Badge tone="warning" title={finding.unverified_values.join(", ")}>
-                  <TriangleAlert aria-hidden /> Replaced unverified figures
+                  <TriangleAlert aria-hidden />{" "}{tr("Replaced unverified figures")}
                 </Badge>
               )}
             </div>
@@ -170,11 +172,12 @@ function AgentCard({ node, state, finding }: { node: AgentNode; state?: AgentSta
 }
 
 function Group({ node, children }: { node: AgentNode; children: React.ReactNode }) {
+  const tr = useT();
   return (
     <div className="min-w-0 rounded-2xl border border-dashed border-border-strong bg-surface-muted/40 p-3">
       <div className="mb-2.5 flex items-center gap-2 px-1">
-        <span className="text-xs font-semibold uppercase tracking-wide text-muted">{node.label}</span>
-        <Badge tone="neutral">{node.kind === "parallel" ? "Parallel" : "Sequential"}</Badge>
+        <span className="text-xs font-semibold uppercase tracking-wide text-muted">{tr(node.label)}</span>
+        <Badge tone="neutral">{node.kind === "parallel" ? tr("Parallel") : tr("Sequential")}</Badge>
       </div>
       {children}
     </div>

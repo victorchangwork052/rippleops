@@ -11,6 +11,11 @@ import re
 from app.tools.registry import ToolSession, build_tools
 
 MATERIALS = ("COPPER", "ALUMINUM", "STEEL", "RESIN", "TIN")
+# Questions typed on the Chinese pages, mapped to the words the rules below look for.
+CHINESE = {"銅": "COPPER", "鋁": "ALUMINUM", "鋼": "STEEL", "樹脂": "RESIN", "錫": "TIN",
+           "如果": "WHAT IF", "假如": "WHAT IF", "上漲": "INCREASE", "漲": "RISE", "改用": "REPLACE", "替換": "REPLACE",
+           "情境": "SCENARIO", "運費": "FREIGHT",
+           "為什麼": "WHY", "風險": "RISK", "這個產品": "THIS PRODUCT", "行動": "ACTION", "優先": "PRIORIT"}
 
 
 def _pct(x: float) -> str:
@@ -39,7 +44,9 @@ def answer(session: ToolSession, question: str, product_hint: str | None) -> str
     tools = {f.__name__: f for f in build_tools(session)}
     part = session.analysis.component.part_id
     q = question.upper()
-    product = re.search(r"\bP\d{3}\b", q)
+    for word, english in CHINESE.items():
+        q = q.replace(word, f" {english} ")
+    product = re.search(r"\bP\d{3}\b", q, re.ASCII)
     pid = product.group(0) if product else None
     pcts = [float(x) / 100 for x in re.findall(r"(\d+(?:\.\d+)?)\s*%", question)]
 
