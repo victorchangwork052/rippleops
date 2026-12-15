@@ -34,7 +34,8 @@ instruction to write in English and applies to titles, reasons and rationale arg
   awaiting approval = 等待核准; submit for approval = 送出審核.
 - Strategies: MARGIN = 保護毛利, SERVICE = 保護交期, STABILITY = 變動最小.
   Last-time-buy options: CONSERVATIVE = 保守, BASE = 基準, PROTECTIVE = 保護.
-- Count chips and parts in 顆 and finished products in 台.
+- Units: chips and parts in 顆; units built, shipped, moved or unmet in 台; but a count of products or
+  product models in 個 (12 個產品, 4 個產品沒有核准的替代料, never 12 台產品).
 """
 
 
