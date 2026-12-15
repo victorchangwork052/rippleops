@@ -55,6 +55,14 @@ def test_language_rule_follows_the_setting():
     reset_language(token)
 
 
+def test_chinese_rule_uses_the_screen_terms():
+    token = set_language("zh")
+    rule = language_rule()
+    reset_language(token)
+    for term in ("需求滿足率", "延遲量（台·週）", "移動數量", "過渡採購", "保護毛利", "變動最小", "基準", "現貨商"):
+        assert term in rule
+
+
 def test_header_sets_the_language_for_one_request(monkeypatch):
     seen = []
     monkeypatch.setattr(fallback, "answer", lambda *a: seen.append(language_rule()) or "ok")
