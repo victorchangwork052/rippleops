@@ -150,6 +150,9 @@ export async function runWorkflow(
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
   let finished: WorkflowRun | null = null;
+  // The final "done" event leaves out the tree and steps already streamed, so keep them to complete the run.
+  let tree: WorkflowRun["tree"] | null = null;
+  const steps: AgentStep[] = [];
   for (;;) {
     const { value, done } = await reader.read();
     if (done) break;
@@ -162,13 +165,17 @@ export async function runWorkflow(
       const data = /^data: (.*)$/m.exec(block)?.[1];
       if (!data) continue;
       const parsed = JSON.parse(data);
-      if (event === "run") handlers.onRun?.(parsed);
-      else if (event === "step") handlers.onStep(parsed as AgentStep);
-      else if (event === "done") finished = parsed as WorkflowRun;
+      if (event === "run") {
+        tree = parsed.tree;
+        handlers.onRun?.(parsed);
+      } else if (event === "step") {
+        steps.push(parsed as AgentStep);
+        handlers.onStep(parsed as AgentStep);
+      } else if (event === "done") finished = parsed as WorkflowRun;
     }
   }
-  if (!finished) throw new ApiError("The agent run ended unexpectedly. Please try again.", 0, "stream");
-  return finished;
+  if (!finished || !tree) throw new ApiError("The agent run ended unexpectedly. Please try again.", 0, "stream");
+  return { ...finished, tree: finished.tree ?? tree, steps: finished.steps ?? steps };
 }
 
 export function errorMessage(err: unknown): string {
